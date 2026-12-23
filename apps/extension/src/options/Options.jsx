@@ -9,6 +9,12 @@ import {
   normalizeReadingPreferences,
 } from '@readease/adaptive-reader';
 import {
+  clearReadingProgressStore,
+  getReadingHistory,
+  loadPersonalizationState,
+  saveProfilesState,
+} from '@readease/personalization';
+import {
   DEFAULT_AI_SERVICE_URL,
   DEFAULT_LANGUAGE_CODE,
   MESSAGE_TYPES,
@@ -25,15 +31,23 @@ export default function Options() {
   const [activeProfileId, setActiveProfileId] = useState(DEFAULT_PROFILE_ID);
   const [savedNotice, setSavedNotice] = useState('');
   const [healthResult, setHealthResult] = useState(null);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [comprehensionSummary, setComprehensionSummary] = useState([]);
 
   useEffect(() => {
+    loadPersonalizationState()
+      .then((state) => {
+        setPreferences(state.preferences);
+        setProfiles(state.profiles);
+        setActiveProfileId(state.activeProfileId);
+      })
+      .catch(() => {});
+
     chrome.storage.local
       .get([
         STORAGE_KEYS.TARGET_LANGUAGE,
         STORAGE_KEYS.AI_SERVICE_URL,
-        STORAGE_KEYS.READING_PREFERENCES,
-        STORAGE_KEYS.READING_PROFILES,
-        STORAGE_KEYS.ACTIVE_PROFILE_ID,
+        STORAGE_KEYS.COMPREHENSION_PROGRESS,
       ])
       .then((stored) => {
         if (stored[STORAGE_KEYS.TARGET_LANGUAGE]) {
@@ -42,14 +56,18 @@ export default function Options() {
         if (stored[STORAGE_KEYS.AI_SERVICE_URL]) {
           setAiServiceUrl(stored[STORAGE_KEYS.AI_SERVICE_URL]);
         }
-        setPreferences(normalizeReadingPreferences(stored[STORAGE_KEYS.READING_PREFERENCES]));
-        setProfiles(
-          Array.isArray(stored[STORAGE_KEYS.READING_PROFILES])
-            ? stored[STORAGE_KEYS.READING_PROFILES]
-            : []
-        );
-        setActiveProfileId(stored[STORAGE_KEYS.ACTIVE_PROFILE_ID] || DEFAULT_PROFILE_ID);
+        const compMap = stored[STORAGE_KEYS.COMPREHENSION_PROGRESS] || {};
+        const list = Object.entries(compMap)
+          .filter(([, val]) => val && typeof val === 'object')
+          .map(([key, val]) => ({ key, ...val }))
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+          .slice(0, 10);
+        setComprehensionSummary(list);
       })
+      .catch(() => {});
+
+    getReadingHistory(10)
+      .then((items) => setHistoryItems(items))
       .catch(() => {});
   }, []);
 
@@ -69,12 +87,20 @@ export default function Options() {
   };
 
   const persistProfiles = (nextProfiles, nextActiveId) => {
-    setProfiles(nextProfiles);
-    setActiveProfileId(nextActiveId);
-    chrome.storage.local.set({
-      [STORAGE_KEYS.READING_PROFILES]: nextProfiles,
-      [STORAGE_KEYS.ACTIVE_PROFILE_ID]: nextActiveId,
-    });
+    saveProfilesState(nextProfiles, nextActiveId)
+      .then(({ profiles: clean, activeProfileId: safeId }) => {
+        setProfiles(clean);
+        setActiveProfileId(safeId);
+      })
+      .catch(() => {});
+  };
+
+  const handleClearProgress = async () => {
+    await clearReadingProgressStore();
+    await chrome.storage.local.set({ [STORAGE_KEYS.COMPREHENSION_PROGRESS]: {} });
+    setHistoryItems([]);
+    setComprehensionSummary([]);
+    flashSaved('Cleared local reading history and exercise results.');
   };
 
   const handleSelectProfile = (profileId) => {
@@ -352,6 +378,65 @@ export default function Options() {
                 anchored on the passage you are reading right now.
               </p>
             </div>
+          </div>
+
+          {/* Local Reading History & Exercise Progress */}
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">Local reading history</h2>
+              {(historyItems.length > 0 || comprehensionSummary.length > 0) && (
+                <button
+                  type="button"
+                  onClick={handleClearProgress}
+                  className="text-xs font-medium text-rose-600 hover:text-rose-800"
+                >
+                  Clear local data
+                </button>
+              )}
+            </div>
+
+            {historyItems.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-500">
+                Articles opened in ReadEase Reader Mode appear here locally (no webpage body text stored).
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-xs">
+                {historyItems.map((item) => (
+                  <li
+                    key={item.key}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                  >
+                    <p className="truncate font-medium text-slate-900">{item.title}</p>
+                    <p className="mt-0.5 text-slate-500">
+                      {item.readingMinutes} min read · {item.wordCount.toLocaleString()} words
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {comprehensionSummary.length > 0 && (
+              <div className="mt-4 border-t border-slate-100 pt-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Saved comprehension results
+                </h3>
+                <ul className="mt-2 space-y-1.5 text-xs">
+                  {comprehensionSummary.map((item) => (
+                    <li
+                      key={item.key}
+                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5"
+                    >
+                      <span className="truncate pr-2 text-slate-800">
+                        {item.articleTitle || item.key}
+                      </span>
+                      <span className="shrink-0 font-semibold text-teal-700">
+                        {item.correct}/{item.attempted}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </aside>
       </div>

@@ -4,6 +4,7 @@ import {
   normalizeReadingPreferences,
 } from '@readease/adaptive-reader';
 import { extractArticle } from '@readease/content-engine';
+import { recordReadingHistory } from '@readease/personalization';
 import {
   InPageTranslator,
   locateMainArticleElement,
@@ -351,6 +352,11 @@ function activateReader(language) {
 
   applyStateAttributes(true, targetLang);
   syncAdaptiveState();
+  recordReadingHistory(window.location.href, {
+    title: summary.title,
+    wordCount: summary.wordCount,
+    readingMinutes: summary.readingMinutes,
+  }).catch(() => {});
   return {
     ok: true,
     active: true,

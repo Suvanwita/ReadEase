@@ -23,6 +23,9 @@ importers:
       '@readease/multimodal':
         specifier: workspace:*
         version: link:../../packages/multimodal
+      '@readease/personalization':
+        specifier: workspace:*
+        version: link:../../packages/personalization
       '@readease/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -58,6 +61,15 @@ importers:
         version: 0.5.0
 
   packages/multimodal: {}
+
+  packages/personalization:
+    dependencies:
+      '@readease/adaptive-reader':
+        specifier: workspace:*
+        version: link:../adaptive-reader
+      '@readease/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared: {}
 

@@ -3,6 +3,7 @@ import {
   segmentParagraphsToSentences,
   SpeechController,
 } from '@readease/multimodal';
+import { getReadingPosition, saveReadingPosition } from '@readease/personalization';
 
 const TTS_BLOCK_SELECTOR = 'p, li, blockquote, h2, h3, h4';
 const TTS_ACTIVE_CLASS = 'readease-tts-active';
@@ -161,9 +162,20 @@ export function createAudioBar({ articleRoot, initialLanguage = 'eng_Latn' }) {
     return segmentParagraphsToSentences(paragraphs);
   }
 
+  function getCurrentUrl() {
+    return globalThis.location?.href || globalThis.document?.location?.href || '';
+  }
+
   const controller = new SpeechController({
-    onSentenceChange: (item) => {
+    onSentenceChange: (item, state) => {
       highlightItem(item);
+      if (item && state?.total > 0) {
+        saveReadingPosition(getCurrentUrl(), {
+          sentenceIndex: item.index,
+          paragraphIndex: item.paragraphIndex,
+          totalSentences: state.total,
+        }).catch(() => {});
+      }
     },
     onStateChange: (state) => {
       if (!state.supported) {
@@ -239,6 +251,23 @@ export function createAudioBar({ articleRoot, initialLanguage = 'eng_Latn' }) {
   controller.setLanguage(initialLanguage);
   controller.loadItems(loadArticleSentences(), { resetPosition: true });
   populateVoices();
+
+  // Restore last reading position saved locally for this article.
+  getReadingPosition(getCurrentUrl())
+    .then((saved) => {
+      if (
+        saved &&
+        saved.sentenceIndex > 0 &&
+        saved.sentenceIndex < controller.items.length &&
+        controller.status === 'idle'
+      ) {
+        controller.currentIndex = saved.sentenceIndex;
+        posEl.textContent = `Resume at ${saved.sentenceIndex + 1} / ${controller.items.length} · ¶${saved.paragraphIndex + 1}`;
+        playBtn.textContent = 'Resume';
+        stopBtn.disabled = false;
+      }
+    })
+    .catch(() => {});
 
   const onVoicesChanged = () => {
     populateVoices();

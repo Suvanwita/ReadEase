@@ -15,6 +15,7 @@
     "test:adaptive": "node --test tests/adaptive-reader.test.mjs",
     "test:translate": "node --test tests/translation-engine.test.mjs",
     "test:multimodal": "node --test tests/multimodal.test.mjs",
+    "test:personalization": "node --test tests/personalization.test.mjs",
     "generate:icons": "node scripts/generate-icons.mjs"
   },
   "devDependencies": {
