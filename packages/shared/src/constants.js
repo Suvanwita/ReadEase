@@ -9,6 +9,7 @@ export const STORAGE_KEYS = Object.freeze({
   READING_PREFERENCES: 'readease_reading_preferences',
   READING_PROFILES: 'readease_reading_profiles',
   ACTIVE_PROFILE_ID: 'readease_active_profile_id',
+  COMPREHENSION_PROGRESS: 'readease_comprehension_progress',
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -36,4 +37,6 @@ export const MESSAGE_TYPES = Object.freeze({
   INTELLIGENCE_REQUEST: 'READEASE_INTELLIGENCE_REQUEST',
   RUN_UNDERSTANDING: 'READEASE_RUN_UNDERSTANDING',
   SPEAK_SELECTION: 'READEASE_SPEAK_SELECTION',
+  COMPREHENSION_REQUEST: 'READEASE_COMPREHENSION_REQUEST',
+  OPEN_COMPREHENSION: 'READEASE_OPEN_COMPREHENSION',
 });

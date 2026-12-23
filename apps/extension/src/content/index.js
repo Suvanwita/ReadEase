@@ -24,6 +24,7 @@ import {
 } from './readerView.js';
 import { showSelectionTooltip } from './selectionTooltip.js';
 import { showUnderstandingPanel } from './understandingPanel.js';
+import { showComprehensionPanel } from './comprehensionPanel.js';
 
 let currentLanguage = DEFAULT_LANGUAGE_CODE;
 let currentPreferences = { ...DEFAULT_READING_PREFERENCES };
@@ -245,6 +246,63 @@ async function handleRunUnderstanding(payload) {
   return { ok: true, task };
 }
 
+async function handleOpenComprehension(payload = {}) {
+  const articleEl = getActiveTranslationRoot('article');
+  const articleText = (articleEl?.textContent || document.body?.textContent || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!articleText) {
+    return { ok: false, error: 'No readable article text found on this page.' };
+  }
+
+  const evaluator = (body) =>
+    chrome.runtime.sendMessage({
+      type: MESSAGE_TYPES.COMPREHENSION_REQUEST,
+      payload: { action: 'evaluate', body },
+    });
+
+  if (payload.revisitOnly) {
+    await showComprehensionPanel({
+      title: 'Saved Progress',
+      onEvaluate: evaluator,
+      onRegenerate: () => handleOpenComprehension({ forceGenerate: true }),
+    });
+    return { ok: true };
+  }
+
+  await showComprehensionPanel({
+    title: 'Generating Exercises',
+    loading: true,
+  });
+
+  const response = await chrome.runtime.sendMessage({
+    type: MESSAGE_TYPES.COMPREHENSION_REQUEST,
+    payload: {
+      action: 'generate',
+      body: {
+        text: articleText.slice(0, 6000),
+        num_mcq: 2,
+        num_short: 2,
+      },
+    },
+  });
+
+  if (!response?.ok) {
+    const message = response?.error || 'Could not generate comprehension exercises.';
+    await showComprehensionPanel({ title: 'Comprehension Support', error: message });
+    return { ok: false, error: message };
+  }
+
+  await showComprehensionPanel({
+    title: 'Check Your Understanding',
+    exercises: response.data,
+    onEvaluate: evaluator,
+    onRegenerate: () => handleOpenComprehension({ forceGenerate: true }),
+  });
+  return { ok: true };
+}
+
 function activateReader(language) {
   const targetLang = language || currentLanguage;
   const article = extractArticle(document, { url: window.location.href });
@@ -426,6 +484,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (type === MESSAGE_TYPES.RUN_UNDERSTANDING) {
     handleRunUnderstanding(payload)
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
+  if (type === MESSAGE_TYPES.OPEN_COMPREHENSION) {
+    handleOpenComprehension(payload)
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;

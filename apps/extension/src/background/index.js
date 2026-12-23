@@ -205,6 +205,63 @@ async function requestIntelligence(task, body) {
   }
 }
 
+async function requestComprehension(action, body) {
+  const allowed = new Set(['generate', 'evaluate']);
+  if (!allowed.has(action)) {
+    return { ok: false, error: `Unsupported comprehension action: ${action}` };
+  }
+
+  const settings = await getSettings();
+  const baseUrl = (settings[STORAGE_KEYS.AI_SERVICE_URL] || DEFAULT_AI_SERVICE_URL).replace(
+    /\/+$/,
+    ''
+  );
+  const endpoint = `${baseUrl}/comprehension/${action}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    const json = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message =
+        json?.detail?.message ||
+        (typeof json?.detail === 'string' ? json.detail : null) ||
+        `Comprehension service error (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        code: json?.detail?.code || 'comprehension_error',
+        error: message,
+      };
+    }
+
+    return {
+      ok: true,
+      task: json?.task || action,
+      data: json?.data || {},
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    return {
+      ok: false,
+      code: 'network_error',
+      error:
+        err?.name === 'AbortError'
+          ? 'Comprehension request timed out.'
+          : 'Local AI service is unreachable. Start FastAPI on port 8000.',
+    };
+  }
+}
+
 async function forwardToActiveTab(message) {
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!activeTab?.id) {
@@ -344,13 +401,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (type === MESSAGE_TYPES.COMPREHENSION_REQUEST) {
+    requestComprehension(payload?.action, payload?.body)
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
   if (
     type === MESSAGE_TYPES.TRANSLATE_PAGE ||
     type === MESSAGE_TYPES.TRANSLATE_ARTICLE ||
     type === MESSAGE_TYPES.TRANSLATE_SELECTION ||
     type === MESSAGE_TYPES.RESTORE_TRANSLATION ||
     type === MESSAGE_TYPES.GET_TRANSLATION_STATUS ||
-    type === MESSAGE_TYPES.RUN_UNDERSTANDING
+    type === MESSAGE_TYPES.RUN_UNDERSTANDING ||
+    type === MESSAGE_TYPES.OPEN_COMPREHENSION
   ) {
     forwardToActiveTab({ type, payload })
       .then((result) => sendResponse(result))

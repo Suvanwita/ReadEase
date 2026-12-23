@@ -46,6 +46,9 @@ export default function Popup() {
   const [simplifyLevel, setSimplifyLevel] = useState('intermediate');
   const [understandingBusy, setUnderstandingBusy] = useState(null);
   const [understandingNotice, setUnderstandingNotice] = useState(null);
+  const [compBusy, setCompBusy] = useState(false);
+  const [compNotice, setCompNotice] = useState(null);
+  const [savedComp, setSavedComp] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const checkHealth = useCallback(() => {
@@ -80,6 +83,21 @@ export default function Popup() {
         setEnabled(Boolean(response.enabled));
         if (response.translation) {
           setTranslationStatus(response.translation);
+        }
+        if (response.url) {
+          try {
+            const parsed = new URL(response.url);
+            const key = `${parsed.origin}${parsed.pathname}`;
+            chrome.storage.local
+              .get([STORAGE_KEYS.COMPREHENSION_PROGRESS])
+              .then((stored) => {
+                const record = stored?.[STORAGE_KEYS.COMPREHENSION_PROGRESS]?.[key];
+                if (record) setSavedComp(record);
+              })
+              .catch(() => {});
+          } catch {
+            // Ignore malformed URLs.
+          }
         }
       } else {
         setEnabled(false);
@@ -221,6 +239,37 @@ export default function Popup() {
         setUnderstandingNotice({
           tone: 'ok',
           text: `Opened ${task} panel on page.`,
+        });
+      }
+    );
+  };
+
+  const openComprehension = (revisitOnly = false) => {
+    setCompBusy(true);
+    setCompNotice(null);
+
+    chrome.runtime.sendMessage(
+      {
+        type: MESSAGE_TYPES.OPEN_COMPREHENSION,
+        payload: { revisitOnly },
+      },
+      (response) => {
+        setCompBusy(false);
+        if (chrome.runtime.lastError || !response?.ok) {
+          setCompNotice({
+            tone: 'error',
+            text:
+              response?.error ||
+              chrome.runtime.lastError?.message ||
+              'Unable to open comprehension exercises.',
+          });
+          return;
+        }
+        setCompNotice({
+          tone: 'ok',
+          text: revisitOnly
+            ? 'Opened saved exercise results on page.'
+            : 'Generated comprehension panel on page.',
         });
       }
     );
@@ -483,6 +532,48 @@ export default function Popup() {
               role="status"
             >
               {understandingNotice.text}
+            </p>
+          )}
+        </div>
+
+        {/* Comprehension Support */}
+        <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-slate-900">Comprehension</span>
+            {savedComp && (
+              <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-700">
+                {savedComp.correct}/{savedComp.attempted} correct
+              </span>
+            )}
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-1 gap-1.5">
+            <button
+              type="button"
+              disabled={compBusy}
+              onClick={() => openComprehension(false)}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
+            >
+              {compBusy ? 'Generating…' : 'Generate questions'}
+            </button>
+            {savedComp && (
+              <button
+                type="button"
+                disabled={compBusy}
+                onClick={() => openComprehension(true)}
+                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+              >
+                Revisit saved results ({savedComp.attempted}/{savedComp.total})
+              </button>
+            )}
+          </div>
+
+          {compNotice && (
+            <p
+              className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${noticeClass(compNotice.tone)}`}
+              role="status"
+            >
+              {compNotice.text}
             </p>
           )}
         </div>
