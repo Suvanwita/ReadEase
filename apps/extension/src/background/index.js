@@ -415,7 +415,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     type === MESSAGE_TYPES.RESTORE_TRANSLATION ||
     type === MESSAGE_TYPES.GET_TRANSLATION_STATUS ||
     type === MESSAGE_TYPES.RUN_UNDERSTANDING ||
-    type === MESSAGE_TYPES.OPEN_COMPREHENSION
+    type === MESSAGE_TYPES.OPEN_COMPREHENSION ||
+    type === MESSAGE_TYPES.TTS_CONTROL
   ) {
     forwardToActiveTab({ type, payload })
       .then((result) => sendResponse(result))

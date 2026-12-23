@@ -4,6 +4,7 @@ import {
   normalizeReadingPreferences,
 } from '@readease/adaptive-reader';
 import { extractArticle } from '@readease/content-engine';
+import { segmentParagraphsToSentences, SpeechController } from '@readease/multimodal';
 import { recordReadingHistory } from '@readease/personalization';
 import {
   InPageTranslator,
@@ -93,6 +94,50 @@ function updatePreferencesPatch(patch) {
       payload: currentPreferences,
     })
     .catch(() => {});
+}
+
+const pageSpeech = new SpeechController();
+
+function handleTtsControl(payload = {}) {
+  const { action, rate, voiceURI, language } = payload;
+
+  if (action === 'stop') {
+    pageSpeech.stop({ keepPosition: false });
+    return { ok: true, status: 'idle' };
+  }
+
+  if (typeof rate === 'number') pageSpeech.setRate(rate);
+  if (language) pageSpeech.setLanguage(language);
+  if (voiceURI) pageSpeech.setVoice(voiceURI);
+
+  if (action === 'read-selection') {
+    const selected = getSelectedText();
+    if (!selected) {
+      return { ok: false, error: 'Highlight some text on the webpage first.' };
+    }
+    pageSpeech.loadItems(segmentParagraphsToSentences(selected), { resetPosition: true });
+    const started = pageSpeech.play(0);
+    return started
+      ? { ok: true, status: pageSpeech.getState().status, total: pageSpeech.items.length }
+      : { ok: false, error: pageSpeech.getState().error || 'Unable to start speech.' };
+  }
+
+  if (action === 'read-article') {
+    const root = getActiveTranslationRoot('article');
+    const text = (root?.textContent || document.body?.textContent || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text) {
+      return { ok: false, error: 'No readable article text found on this page.' };
+    }
+    pageSpeech.loadItems(segmentParagraphsToSentences(text), { resetPosition: true });
+    const started = pageSpeech.play(0);
+    return started
+      ? { ok: true, status: pageSpeech.getState().status, total: pageSpeech.items.length }
+      : { ok: false, error: pageSpeech.getState().error || 'Unable to start speech.' };
+  }
+
+  return { ok: false, error: `Unsupported TTS action: ${action}` };
 }
 
 function getActiveTranslationRoot(scope) {
@@ -509,6 +554,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
+  }
+
+  if (type === MESSAGE_TYPES.TTS_CONTROL) {
+    sendResponse(handleTtsControl(payload));
+    return false;
   }
 
   return false;

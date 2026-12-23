@@ -4,6 +4,8 @@ import {
   DEFAULT_PROFILE_ID,
   FONT_FAMILIES,
   FONT_WEIGHT_OPTIONS,
+  getRulerColor,
+  RULER_COLORS,
 } from '@readease/adaptive-reader';
 
 function RangeRow({ id, label, value, min, max, step, unit, onChange }) {
@@ -253,50 +255,12 @@ export default function AdaptiveControls({
             onChange={(value) => handlePatch({ applyToPage: value })}
           />
           <ToggleRow
-            id="toggle-reading-ruler"
-            label="Reading ruler"
-            description="Horizontal reading guide that follows your pointer or touch position."
-            checked={preferences.readingRuler}
-            onChange={(value) => handlePatch({ readingRuler: value })}
-          />
-          <ToggleRow
             id="toggle-focus-mode"
             label="Focus mode"
             description="Dim surrounding text to emphasize the current reading block."
             checked={preferences.focusMode}
             onChange={(value) => handlePatch({ focusMode: value })}
           />
-        </div>
-      </section>
-
-      {/* Color Themes */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-semibold text-slate-900">Color theme</h2>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {COLOR_THEMES.map((theme) => {
-            const active = preferences.theme === theme.id;
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handlePatch({ theme: theme.id })}
-                style={{
-                  backgroundColor: theme.background,
-                  color: theme.text,
-                  borderColor: active ? theme.accent : theme.border,
-                }}
-                className={`rounded-xl border-2 px-3 py-3 text-left transition ${
-                  active ? 'ring-2 ring-teal-500/40' : 'hover:opacity-90'
-                }`}
-              >
-                <span className="block text-sm font-semibold">{theme.label}</span>
-                <span className="mt-0.5 block text-xs" style={{ color: theme.muted }}>
-                  Aa Bb Cc
-                </span>
-              </button>
-            );
-          })}
         </div>
       </section>
 
@@ -341,7 +305,12 @@ export default function AdaptiveControls({
               id="font-family"
               value={preferences.fontFamily}
               disabled={preferences.dyslexiaFriendly}
-              onChange={(e) => handlePatch({ fontFamily: e.target.value })}
+              onChange={(e) =>
+                handlePatch({
+                  fontFamily: e.target.value,
+                  dyslexiaFriendly: e.target.value === 'dyslexic',
+                })
+              }
               className="mt-2 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:bg-white disabled:opacity-60"
             >
               {FONT_FAMILIES.map((font) => (
@@ -406,6 +375,103 @@ export default function AdaptiveControls({
             unit="em"
             onChange={(value) => handlePatch({ paragraphSpacing: value })}
           />
+        </div>
+      </section>
+
+      {/* Reading Appearance */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <h2 className="text-base font-semibold text-slate-900">Reading Appearance</h2>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {COLOR_THEMES.map((theme) => {
+            const active = preferences.theme === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handlePatch({ theme: theme.id })}
+                style={{
+                  backgroundColor: theme.background,
+                  color: theme.text,
+                  borderColor: active ? theme.accent : theme.border,
+                }}
+                className={`rounded-xl border-2 px-3 py-3 text-left transition ${
+                  active ? 'ring-2 ring-teal-500/40' : 'hover:opacity-90'
+                }`}
+              >
+                <span className="block text-sm font-semibold">{theme.label}</span>
+                <span className="mt-0.5 block text-xs" style={{ color: theme.muted }}>
+                  Aa Bb Cc
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Reading Ruler */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <h2 className="text-base font-semibold text-slate-900">Reading Ruler</h2>
+        <div className="mt-4 space-y-4">
+          <ToggleRow
+            id="toggle-reading-ruler-card"
+            label="Enable Reading Ruler"
+            description="Horizontal reading guide that follows your pointer, touch, or Alt+↑/↓."
+            checked={preferences.readingRuler}
+            onChange={(value) => handlePatch({ readingRuler: value })}
+          />
+          <RangeRow
+            id="dashboard-ruler-height"
+            label="Strip height"
+            value={preferences.rulerHeight}
+            min={20}
+            max={120}
+            step={2}
+            unit="px"
+            onChange={(value) => handlePatch({ rulerHeight: value })}
+          />
+          <RangeRow
+            id="dashboard-ruler-opacity"
+            label="Opacity"
+            value={preferences.rulerOpacity}
+            min={10}
+            max={100}
+            step={5}
+            unit="%"
+            onChange={(value) => handlePatch({ rulerOpacity: value })}
+          />
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-sm font-medium text-slate-800">Color</span>
+            <div className="flex items-center gap-2">
+              {RULER_COLORS.map((color) => {
+                const active = preferences.rulerColor === color.id;
+                return (
+                  <button
+                    key={color.id}
+                    type="button"
+                    title={color.label}
+                    aria-label={`Ruler color ${color.label}`}
+                    aria-pressed={active}
+                    onClick={() => handlePatch({ rulerColor: color.id })}
+                    style={{ backgroundColor: color.hex }}
+                    className={`h-6 w-6 rounded-full border transition ${
+                      active
+                        ? 'border-slate-800 ring-2 ring-teal-500/40'
+                        : 'border-slate-300 hover:scale-105'
+                    }`}
+                  />
+                );
+              })}
+              <span
+                aria-hidden="true"
+                style={{
+                  backgroundColor: getRulerColor(preferences.rulerColor).hex,
+                  borderColor: getRulerColor(preferences.rulerColor).border,
+                }}
+                className="ml-1 inline-block h-5 w-8 rounded border"
+              />
+            </div>
+          </div>
         </div>
       </section>
     </div>

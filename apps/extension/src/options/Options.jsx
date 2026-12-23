@@ -5,6 +5,7 @@ import {
   DEFAULT_READING_PREFERENCES,
   getEffectiveSpacing,
   getFontFamilyCss,
+  getRulerColor,
   getThemePalette,
   normalizeReadingPreferences,
 } from '@readease/adaptive-reader';
@@ -69,6 +70,34 @@ export default function Options() {
     getReadingHistory(10)
       .then((items) => setHistoryItems(items))
       .catch(() => {});
+
+    const handleStorageChange = (changes, areaName) => {
+      if (areaName !== 'local') return;
+      if (changes[STORAGE_KEYS.READING_PREFERENCES]) {
+        setPreferences(
+          normalizeReadingPreferences(changes[STORAGE_KEYS.READING_PREFERENCES].newValue)
+        );
+      }
+      if (changes[STORAGE_KEYS.TARGET_LANGUAGE]) {
+        setTargetLanguage(
+          changes[STORAGE_KEYS.TARGET_LANGUAGE].newValue || DEFAULT_LANGUAGE_CODE
+        );
+      }
+      if (changes[STORAGE_KEYS.READING_PROFILES]) {
+        const raw = changes[STORAGE_KEYS.READING_PROFILES].newValue;
+        setProfiles(Array.isArray(raw) ? raw : []);
+      }
+      if (changes[STORAGE_KEYS.ACTIVE_PROFILE_ID]) {
+        setActiveProfileId(
+          changes[STORAGE_KEYS.ACTIVE_PROFILE_ID].newValue || DEFAULT_PROFILE_ID
+        );
+      }
+    };
+
+    chrome.storage?.onChanged?.addListener?.(handleStorageChange);
+    return () => {
+      chrome.storage?.onChanged?.removeListener?.(handleStorageChange);
+    };
   }, []);
 
   const flashSaved = (message) => {
@@ -79,6 +108,9 @@ export default function Options() {
   const persistPreferences = (nextPrefs) => {
     const normalized = normalizeReadingPreferences(nextPrefs);
     setPreferences(normalized);
+    chrome.storage?.local
+      ?.set({ [STORAGE_KEYS.READING_PREFERENCES]: normalized })
+      ?.catch?.(() => {});
     chrome.runtime.sendMessage({
       type: MESSAGE_TYPES.UPDATE_READING_PREFERENCES,
       payload: normalized,
@@ -194,6 +226,8 @@ export default function Options() {
   const theme = getThemePalette(preferences.theme);
   const spacing = getEffectiveSpacing(preferences);
   const fontCss = getFontFamilyCss(preferences);
+  const rulerColor = getRulerColor(preferences.rulerColor);
+  const rulerRatio = Math.max(0.1, Math.min(1, (preferences.rulerOpacity || 70) / 100));
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-8">
@@ -366,12 +400,30 @@ export default function Options() {
                   outline: preferences.focusMode ? `2px solid ${theme.rulerBorder}` : 'none',
                   outlineOffset: '4px',
                   borderRadius: '6px',
-                  backgroundColor: preferences.readingRuler ? theme.rulerBg : 'transparent',
                 }}
               >
                 Adjust font size, weight, spacing, and color themes to see how articles feel
                 before opening ReadEase on any webpage.
               </p>
+
+              {preferences.readingRuler && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    height: `${preferences.rulerHeight}px`,
+                    backgroundColor: `rgba(${rulerColor.rgb}, ${(rulerRatio * 0.65).toFixed(2)})`,
+                    borderTop: `2px solid ${rulerColor.border}`,
+                    borderBottom: `2px solid ${rulerColor.border}`,
+                    opacity: rulerRatio,
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
 
               <p style={{ opacity: preferences.focusMode ? 0.35 : 1 }}>
                 When focus mode is active, surrounding paragraphs gently fade so your eyes stay

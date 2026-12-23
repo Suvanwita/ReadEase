@@ -1,29 +1,60 @@
 export const FONT_FAMILIES = Object.freeze([
   {
+    id: 'atkinson',
+    label: 'Atkinson Hyperlegible',
+    subtitle: 'Braille Institute',
+    css: '"Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif',
+  },
+  {
+    id: 'dyslexic',
+    label: 'OpenDyslexic',
+    subtitle: 'Weighted letters',
+    css: '"OpenDyslexic", "Lexend", "Atkinson Hyperlegible", "Comic Sans MS", Verdana, sans-serif',
+  },
+  {
+    id: 'arial',
+    label: 'Arial',
+    subtitle: 'Classic sans',
+    css: 'Arial, "Liberation Sans", "Helvetica Neue", Helvetica, sans-serif',
+  },
+  {
+    id: 'verdana',
+    label: 'Verdana',
+    subtitle: 'Wide screen sans',
+    css: 'Verdana, "DejaVu Sans", "Segoe UI", sans-serif',
+  },
+  {
     id: 'default',
     label: 'Default (System)',
+    subtitle: 'System UI',
     css: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   {
     id: 'sans',
     label: 'Accessible Sans (Verdana)',
+    subtitle: 'Wide screen sans',
     css: 'Verdana, "Segoe UI", Arial, Helvetica, sans-serif',
   },
   {
     id: 'serif',
     label: 'Reading Serif (Georgia)',
+    subtitle: 'Classic serif',
     css: 'Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif',
   },
   {
     id: 'mono',
     label: 'Monospace',
+    subtitle: 'Fixed width',
     css: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
   },
-  {
-    id: 'dyslexic',
-    label: 'Dyslexia-friendly',
-    css: '"OpenDyslexic", "Lexend", "Atkinson Hyperlegible", "Comic Sans MS", Verdana, sans-serif',
-  },
+]);
+
+export const RULER_COLORS = Object.freeze([
+  { id: 'yellow', label: 'Yellow', hex: '#fde68a', rgb: '253, 230, 138', border: '#d97706' },
+  { id: 'blue', label: 'Blue', hex: '#bae6fd', rgb: '186, 230, 253', border: '#0284c7' },
+  { id: 'green', label: 'Green', hex: '#a7f3d0', rgb: '167, 243, 208', border: '#059669' },
+  { id: 'lavender', label: 'Lavender', hex: '#ddd6fe', rgb: '221, 214, 254', border: '#7c3aed' },
+  { id: 'pink', label: 'Pink', hex: '#fecdd3', rgb: '254, 205, 211', border: '#e11d48' },
 ]);
 
 export const FONT_WEIGHT_OPTIONS = Object.freeze([
@@ -109,6 +140,9 @@ export const DEFAULT_READING_PREFERENCES = Object.freeze({
   lineHeight: 1.75,
   paragraphSpacing: 1.25,
   readingRuler: false,
+  rulerHeight: 32,
+  rulerOpacity: 70,
+  rulerColor: 'lavender',
   focusMode: false,
   theme: 'warm',
 });
@@ -122,12 +156,17 @@ export const BUILTIN_DEFAULT_PROFILE = Object.freeze({
 
 const FONT_FAMILY_MAP = new Map(FONT_FAMILIES.map((f) => [f.id, f]));
 const THEME_MAP = new Map(COLOR_THEMES.map((t) => [t.id, t]));
+const RULER_COLOR_MAP = new Map(RULER_COLORS.map((c) => [c.id, c]));
 const ALLOWED_WEIGHTS = new Set(FONT_WEIGHT_OPTIONS.map((w) => w.value));
 
 function clamp(value, min, max, fallback) {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
+}
+
+export function getRulerColor(colorId) {
+  return RULER_COLOR_MAP.get(colorId) || RULER_COLOR_MAP.get('lavender');
 }
 
 export function normalizeReadingPreferences(raw = {}) {
@@ -155,6 +194,15 @@ export function normalizeReadingPreferences(raw = {}) {
       clamp(source.paragraphSpacing, 0.5, 2.5, DEFAULT_READING_PREFERENCES.paragraphSpacing).toFixed(2)
     ),
     readingRuler: Boolean(source.readingRuler),
+    rulerHeight: Math.round(
+      clamp(source.rulerHeight, 20, 120, DEFAULT_READING_PREFERENCES.rulerHeight)
+    ),
+    rulerOpacity: Math.round(
+      clamp(source.rulerOpacity, 10, 100, DEFAULT_READING_PREFERENCES.rulerOpacity)
+    ),
+    rulerColor: RULER_COLOR_MAP.has(source.rulerColor)
+      ? source.rulerColor
+      : DEFAULT_READING_PREFERENCES.rulerColor,
     focusMode: Boolean(source.focusMode),
     theme: THEME_MAP.has(source.theme) ? source.theme : DEFAULT_READING_PREFERENCES.theme,
   };

@@ -114,6 +114,17 @@ test('applies styles, reading ruler, and focus mode on live webpage without muta
     dom.window.document.dispatchEvent(moveEvent);
     assert.equal(band.style.top, '240px');
 
+    // Update ruler height, opacity, and color dynamically while mounted
+    applyAdaptivePreferencesToPage({
+      readingRuler: true,
+      rulerHeight: 64,
+      rulerOpacity: 40,
+      rulerColor: 'pink',
+    });
+    assert.equal(band.style.height, '64px');
+    assert.equal(band.style.opacity, '0.4');
+    assert.match(band.style.backgroundColor, /254,\s*205,\s*211/);
+
     // Original text untouched
     assert.equal(dom.window.document.getElementById('p1').textContent, p1Text);
 
