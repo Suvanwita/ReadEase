@@ -126,5 +126,62 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (type === MESSAGE_TYPES.OPEN_OPTIONS) {
+    chrome.runtime.openOptionsPage();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (type === MESSAGE_TYPES.TOGGLE_READER) {
+    chrome.tabs
+      .query({ active: true, currentWindow: true })
+      .then(async ([activeTab]) => {
+        if (!activeTab?.id) {
+          sendResponse({ ok: false, error: 'No active tab found.' });
+          return;
+        }
+        try {
+          const response = await chrome.tabs.sendMessage(activeTab.id, {
+            type: MESSAGE_TYPES.TOGGLE_READER,
+            payload,
+          });
+          if (response?.ok) {
+            await chrome.storage.local.set({
+              [STORAGE_KEYS.ENABLED]: Boolean(response.active),
+            });
+          }
+          sendResponse(response || { ok: false, error: 'No response from page.' });
+        } catch {
+          sendResponse({
+            ok: false,
+            error: 'Reader mode is unavailable on this page (try a regular webpage).',
+          });
+        }
+      })
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  if (type === MESSAGE_TYPES.GET_PAGE_STATUS) {
+    chrome.tabs
+      .query({ active: true, currentWindow: true })
+      .then(async ([activeTab]) => {
+        if (!activeTab?.id) {
+          sendResponse({ ok: false, enabled: false });
+          return;
+        }
+        try {
+          const response = await chrome.tabs.sendMessage(activeTab.id, {
+            type: MESSAGE_TYPES.GET_PAGE_STATUS,
+          });
+          sendResponse(response || { ok: false, enabled: false });
+        } catch {
+          sendResponse({ ok: false, enabled: false, restricted: true });
+        }
+      })
+      .catch(() => sendResponse({ ok: false, enabled: false }));
+    return true;
+  }
+
   return false;
 });

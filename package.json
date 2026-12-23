@@ -11,6 +11,10 @@
     "build:extension": "pnpm --filter @readease/extension build",
     "dev:ai": "cd services/ai-service && .venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
     "test:ai": "cd services/ai-service && .venv/bin/python -m pytest",
+    "test:reader": "node --test tests/content-engine.test.mjs",
     "generate:icons": "node scripts/generate-icons.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
   }
 }

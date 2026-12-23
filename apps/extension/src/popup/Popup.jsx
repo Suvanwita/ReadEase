@@ -34,6 +34,7 @@ export default function Popup() {
   const [enabled, setEnabled] = useState(DEFAULT_SETTINGS[STORAGE_KEYS.ENABLED]);
   const [targetLanguage, setTargetLanguage] = useState(DEFAULT_LANGUAGE_CODE);
   const [health, setHealth] = useState({ status: 'checking', detail: 'Checking...' });
+  const [pageNotice, setPageNotice] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const checkHealth = useCallback(() => {
@@ -58,42 +59,81 @@ export default function Popup() {
   useEffect(() => {
     chrome.runtime.sendMessage({ type: MESSAGE_TYPES.GET_SETTINGS }, (response) => {
       if (!chrome.runtime.lastError && response?.ok && response.settings) {
-        setEnabled(Boolean(response.settings[STORAGE_KEYS.ENABLED]));
         setTargetLanguage(
           response.settings[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE
         );
       }
     });
 
+    chrome.runtime.sendMessage({ type: MESSAGE_TYPES.GET_PAGE_STATUS }, (response) => {
+      if (!chrome.runtime.lastError && response?.ok) {
+        setEnabled(Boolean(response.enabled));
+      } else {
+        setEnabled(false);
+      }
+    });
+
     checkHealth();
   }, [checkHealth]);
 
-  const updatePreference = (patch) => {
+  const handleToggle = () => {
+    const next = !enabled;
     setSaving(true);
+    setPageNotice(null);
+
     chrome.runtime.sendMessage(
-      { type: MESSAGE_TYPES.UPDATE_SETTINGS, payload: patch },
+      {
+        type: MESSAGE_TYPES.TOGGLE_READER,
+        payload: { enabled: next, language: targetLanguage },
+      },
+      (response) => {
+        setSaving(false);
+        if (chrome.runtime.lastError || !response?.ok) {
+          setEnabled(false);
+          setPageNotice({
+            tone: 'error',
+            text: response?.error || 'Unable to toggle reader mode on this page.',
+          });
+          return;
+        }
+
+        const isActive = Boolean(response.active);
+        setEnabled(isActive);
+
+        if (isActive) {
+          setPageNotice({
+            tone: 'ok',
+            text: `Reader active (${response.readingMinutes} min · ${response.wordCount} words)`,
+          });
+        } else {
+          setPageNotice({
+            tone: 'neutral',
+            text: 'Original webpage restored.',
+          });
+        }
+      }
+    );
+  };
+
+  const handleLanguageChange = (event) => {
+    const nextLang = event.target.value;
+    setTargetLanguage(nextLang);
+    setSaving(true);
+
+    chrome.runtime.sendMessage(
+      {
+        type: MESSAGE_TYPES.UPDATE_SETTINGS,
+        payload: { [STORAGE_KEYS.TARGET_LANGUAGE]: nextLang },
+      },
       (response) => {
         setSaving(false);
         if (!chrome.runtime.lastError && response?.ok && response.settings) {
-          setEnabled(Boolean(response.settings[STORAGE_KEYS.ENABLED]));
           setTargetLanguage(
             response.settings[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE
           );
         }
       }
     );
-  };
-
-  const handleToggle = () => {
-    const next = !enabled;
-    setEnabled(next);
-    updatePreference({ [STORAGE_KEYS.ENABLED]: next });
-  };
-
-  const handleLanguageChange = (event) => {
-    const nextLang = event.target.value;
-    setTargetLanguage(nextLang);
-    updatePreference({ [STORAGE_KEYS.TARGET_LANGUAGE]: nextLang });
   };
 
   const handleOpenSettings = () => {
@@ -118,6 +158,13 @@ export default function Popup() {
         ? 'bg-rose-50 text-rose-700 border-rose-200'
         : 'bg-amber-50 text-amber-700 border-amber-200';
 
+  const noticeClasses =
+    pageNotice?.tone === 'error'
+      ? 'border-rose-200 bg-rose-50 text-rose-700'
+      : pageNotice?.tone === 'ok'
+        ? 'border-teal-200 bg-teal-50 text-teal-800'
+        : 'border-slate-200 bg-slate-100 text-slate-700';
+
   return (
     <main className="w-[340px] bg-slate-50 p-4 text-slate-900">
       <header className="flex items-center justify-between border-b border-slate-200 pb-3">
@@ -138,7 +185,13 @@ export default function Popup() {
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-85 ${statusBadgeClasses}`}
         >
           <span className={`h-2 w-2 rounded-full ${statusColor}`} aria-hidden="true" />
-          <span>{health.status === 'online' ? 'AI Ready' : health.status === 'offline' ? 'AI Offline' : 'Checking'}</span>
+          <span>
+            {health.status === 'online'
+              ? 'AI Ready'
+              : health.status === 'offline'
+                ? 'AI Offline'
+                : 'Checking'}
+          </span>
         </button>
       </header>
 
@@ -149,7 +202,7 @@ export default function Popup() {
               Reading assistance
             </p>
             <p className="text-xs text-slate-500">
-              {enabled ? 'Enabled on active pages' : 'Currently paused'}
+              {enabled ? 'Clean reader mode active' : 'Activate clean reading mode'}
             </p>
           </div>
 
@@ -160,7 +213,7 @@ export default function Popup() {
             aria-labelledby="toggle-label"
             disabled={saving}
             onClick={handleToggle}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
               enabled ? 'bg-teal-600' : 'bg-slate-300'
             }`}
           >
@@ -171,6 +224,12 @@ export default function Popup() {
             />
           </button>
         </div>
+
+        {pageNotice && (
+          <p className={`rounded-lg border px-3 py-2 text-xs ${noticeClasses}`} role="status">
+            {pageNotice.text}
+          </p>
+        )}
 
         <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-xs">
           <label

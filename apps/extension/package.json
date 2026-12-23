@@ -10,6 +10,7 @@
     "build:content": "vite build --config vite.content.config.js"
   },
   "dependencies": {
+    "@readease/content-engine": "workspace:*",
     "@readease/shared": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
