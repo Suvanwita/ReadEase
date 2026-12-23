@@ -1,0 +1,130 @@
+import {
+  DEFAULT_AI_SERVICE_URL,
+  DEFAULT_SETTINGS,
+  MESSAGE_TYPES,
+  STORAGE_KEYS,
+} from '@readease/shared';
+
+async function getSettings() {
+  const stored = await chrome.storage.local.get(Object.values(STORAGE_KEYS));
+  return {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+  };
+}
+
+async function updateSettings(patch) {
+  const allowed = {};
+  for (const key of Object.values(STORAGE_KEYS)) {
+    if (key in patch) {
+      allowed[key] = patch[key];
+    }
+  }
+
+  await chrome.storage.local.set(allowed);
+  const nextSettings = await getSettings();
+
+  // Notify the active tab's content script about the updated settings.
+  try {
+    const [activeTab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    });
+    if (activeTab?.id) {
+      chrome.tabs
+        .sendMessage(activeTab.id, {
+          type: MESSAGE_TYPES.SETTINGS_UPDATED,
+          payload: nextSettings,
+        })
+        .catch(() => {
+          // Content script may not be injected on restricted chrome:// pages.
+        });
+    }
+  } catch {
+    // Ignore tab query errors when no active tab is available.
+  }
+
+  return nextSettings;
+}
+
+async function checkAiHealth(overrideUrl) {
+  const settings = await getSettings();
+  const baseUrl = (overrideUrl || settings[STORAGE_KEYS.AI_SERVICE_URL] || DEFAULT_AI_SERVICE_URL)
+    .replace(/\/+$/, '');
+  const endpoint = `${baseUrl}/health`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        url: endpoint,
+        error: `HTTP ${response.status}`,
+      };
+    }
+
+    const data = await response.json();
+    return {
+      ok: true,
+      url: endpoint,
+      data,
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    return {
+      ok: false,
+      url: endpoint,
+      error: err?.name === 'AbortError' ? 'Request timed out' : 'Service unreachable',
+    };
+  }
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  const existing = await chrome.storage.local.get(Object.values(STORAGE_KEYS));
+  const missing = {};
+
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    if (existing[key] === undefined) {
+      missing[key] = value;
+    }
+  }
+
+  if (Object.keys(missing).length > 0) {
+    await chrome.storage.local.set(missing);
+  }
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  const { type, payload } = message || {};
+
+  if (type === MESSAGE_TYPES.GET_SETTINGS) {
+    getSettings()
+      .then((settings) => sendResponse({ ok: true, settings }))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  if (type === MESSAGE_TYPES.UPDATE_SETTINGS) {
+    updateSettings(payload || {})
+      .then((settings) => sendResponse({ ok: true, settings }))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  if (type === MESSAGE_TYPES.CHECK_AI_HEALTH) {
+    checkAiHealth(payload?.url)
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  return false;
+});

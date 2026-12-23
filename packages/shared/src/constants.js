@@ -1,0 +1,23 @@
+import { DEFAULT_LANGUAGE_CODE } from './languages.js';
+
+export const DEFAULT_AI_SERVICE_URL = 'http://127.0.0.1:8000';
+
+export const STORAGE_KEYS = Object.freeze({
+  ENABLED: 'readease_enabled',
+  TARGET_LANGUAGE: 'readease_target_language',
+  AI_SERVICE_URL: 'readease_ai_service_url',
+});
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  [STORAGE_KEYS.ENABLED]: false,
+  [STORAGE_KEYS.TARGET_LANGUAGE]: DEFAULT_LANGUAGE_CODE,
+  [STORAGE_KEYS.AI_SERVICE_URL]: DEFAULT_AI_SERVICE_URL,
+});
+
+export const MESSAGE_TYPES = Object.freeze({
+  GET_SETTINGS: 'READEASE_GET_SETTINGS',
+  UPDATE_SETTINGS: 'READEASE_UPDATE_SETTINGS',
+  SETTINGS_UPDATED: 'READEASE_SETTINGS_UPDATED',
+  CHECK_AI_HEALTH: 'READEASE_CHECK_AI_HEALTH',
+  GET_PAGE_STATUS: 'READEASE_GET_PAGE_STATUS',
+});

@@ -1,0 +1,16 @@
+{
+  "name": "readease",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Adaptive, Multilingual & Intelligent Reading Accessibility Platform",
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "dev": "pnpm --filter @readease/extension dev",
+    "dev:extension": "pnpm --filter @readease/extension dev",
+    "build": "pnpm --filter @readease/extension build",
+    "build:extension": "pnpm --filter @readease/extension build",
+    "dev:ai": "cd services/ai-service && .venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "test:ai": "cd services/ai-service && .venv/bin/python -m pytest",
+    "generate:icons": "node scripts/generate-icons.mjs"
+  }
+}
