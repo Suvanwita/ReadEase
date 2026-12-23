@@ -19,6 +19,7 @@ import {
   closeReader,
   isReaderOpen,
   openReader,
+  reloadReaderAudio,
   updateReaderLanguage,
 } from './readerView.js';
 import { showSelectionTooltip } from './selectionTooltip.js';
@@ -132,6 +133,9 @@ async function handleTranslateScope(scope, targetLanguage) {
   }
 
   const result = await translator.translateRoot(root, lang, scope);
+  if (isReaderOpen()) {
+    reloadReaderAudio();
+  }
   return {
     ok: true,
     ...result,
@@ -307,6 +311,15 @@ function deactivateReader() {
   };
 }
 
+// Ensure browser speech stops cleanly when navigating away or closing the tab.
+window.addEventListener('pagehide', () => {
+  try {
+    globalThis.speechSynthesis?.cancel();
+  } catch {
+    // Ignore teardown errors.
+  }
+});
+
 // Initialize stored language and adaptive reading preferences on page load.
 chrome.storage.local
   .get([STORAGE_KEYS.TARGET_LANGUAGE, STORAGE_KEYS.READING_PREFERENCES])
@@ -404,6 +417,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (type === MESSAGE_TYPES.RESTORE_TRANSLATION) {
     const restored = translator.restoreOriginal();
+    if (isReaderOpen()) {
+      reloadReaderAudio();
+    }
     sendResponse({ ok: true, ...restored, ...translator.getStatus() });
     return false;
   }

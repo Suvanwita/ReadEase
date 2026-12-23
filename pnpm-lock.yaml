@@ -20,6 +20,9 @@ importers:
       '@readease/content-engine':
         specifier: workspace:*
         version: link:../../packages/content-engine
+      '@readease/multimodal':
+        specifier: workspace:*
+        version: link:../../packages/multimodal
       '@readease/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -53,6 +56,8 @@ importers:
       '@mozilla/readability':
         specifier: ^0.5.0
         version: 0.5.0
+
+  packages/multimodal: {}
 
   packages/shared: {}
 

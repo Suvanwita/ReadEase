@@ -12,6 +12,7 @@
   "dependencies": {
     "@readease/adaptive-reader": "workspace:*",
     "@readease/content-engine": "workspace:*",
+    "@readease/multimodal": "workspace:*",
     "@readease/shared": "workspace:*",
     "@readease/translation-engine": "workspace:*",
     "react": "^18.3.1",

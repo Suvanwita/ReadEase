@@ -6,6 +6,7 @@ import {
   normalizeReadingPreferences,
 } from '@readease/adaptive-reader';
 import { DEFAULT_LANGUAGE_CODE, SUPPORTED_LANGUAGES } from '@readease/shared';
+import { AUDIO_BAR_STYLES, createAudioBar } from './audioBar.js';
 
 const READER_HOST_ID = 'readease-reader-host';
 const FOCUS_ACTIVE_ATTR = 'data-readease-reader-focus-active';
@@ -412,6 +413,7 @@ const READER_STYLES = `
     font-size: 13px;
     color: var(--re-muted, #64748b);
   }
+${AUDIO_BAR_STYLES}
 `;
 
 function createSvgIcon(paths, size = 16) {
@@ -473,12 +475,17 @@ function restorePageState() {
 
   const {
     host,
+    audioBar,
     prevHtmlOverflow,
     prevBodyOverflow,
     prevAriaHidden,
     prevFocus,
     keydownHandler,
   } = activeState;
+
+  if (audioBar) {
+    audioBar.destroy();
+  }
 
   document.removeEventListener('keydown', keydownHandler, true);
 
@@ -519,6 +526,15 @@ export function updateReaderLanguage(languageCode) {
   const select = activeState.shadow.querySelector('#readease-lang-select');
   if (select && select.value !== languageCode) {
     select.value = languageCode;
+  }
+  if (activeState.audioBar) {
+    activeState.audioBar.setLanguage(languageCode);
+  }
+}
+
+export function reloadReaderAudio() {
+  if (activeState?.audioBar) {
+    activeState.audioBar.reloadContent();
   }
 }
 
@@ -753,7 +769,11 @@ export function openReader(article, options = {}) {
   container.appendChild(footer);
 
   scrollArea.appendChild(container);
-  shell.append(toolbar, scrollArea);
+  const audioBar = createAudioBar({
+    articleRoot: contentEl,
+    initialLanguage: targetLanguage,
+  });
+  shell.append(toolbar, audioBar.element, scrollArea);
   shadow.appendChild(shell);
 
   const keydownHandler = (event) => {
@@ -777,6 +797,7 @@ export function openReader(article, options = {}) {
     host,
     shell,
     shadow,
+    audioBar,
     focusBtn,
     rulerBtn,
     prevHtmlOverflow,
