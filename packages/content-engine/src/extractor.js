@@ -88,8 +88,12 @@ function removeDuplicateLeadingTitle(html, title, docRef) {
 }
 
 function resolveTitle(parsed, doc) {
-  const rawTitle = normalizeWhitespace(parsed.title || doc.title || 'Untitled article');
   const h1Text = normalizeWhitespace(doc.querySelector('article h1, main h1, h1')?.textContent || '');
+  const rawTitle = normalizeWhitespace(parsed.title || doc.title || '');
+
+  if (!rawTitle) {
+    return h1Text || 'Untitled article';
+  }
 
   if (h1Text && rawTitle !== h1Text && rawTitle.toLowerCase().startsWith(h1Text.toLowerCase())) {
     const trailing = rawTitle.slice(h1Text.length).trim();

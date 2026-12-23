@@ -21,6 +21,7 @@ import {
   isReaderOpen,
   openReader,
   reloadReaderAudio,
+  setReaderStatus,
   updateReaderLanguage,
 } from './readerView.js';
 import { showSelectionTooltip } from './selectionTooltip.js';
@@ -336,13 +337,21 @@ function activateReader(language) {
 
       if (nextLang === 'eng_Latn') {
         translator.restoreOriginal();
+        reloadReaderAudio();
+        setReaderStatus('');
       } else {
-        handleTranslateScope('article', nextLang).catch((err) => {
-          showSelectionTooltip({
-            label: 'ReadEase Translation',
-            error: err?.message || 'Translation failed.',
+        const label = LANGUAGE_BY_CODE[nextLang]?.label || nextLang;
+        handleTranslateScope('article', nextLang)
+          .then((res) => {
+            if (res?.ok) {
+              setReaderStatus(`Translated into ${label} (${res.translatedCount} text nodes).`);
+            } else {
+              setReaderStatus(res?.error || 'Translation failed.', 'error');
+            }
+          })
+          .catch((err) => {
+            setReaderStatus(err?.message || 'Translation failed.', 'error');
           });
-        });
       }
     },
     onPreferencesPatch: (patch) => {

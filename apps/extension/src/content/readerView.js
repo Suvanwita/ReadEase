@@ -227,6 +227,12 @@ const READER_STYLES = `
     display: block;
   }
 
+  .readease-status-banner.is-error {
+    border-color: #fda4af;
+    background: #fff1f2;
+    color: #9f1239;
+  }
+
   .readease-article {
     font-family: var(--re-font, Georgia, serif);
     font-size: var(--re-font-size, 18px);
@@ -532,6 +538,20 @@ export function updateReaderLanguage(languageCode) {
   }
 }
 
+export function setReaderStatus(message, tone = 'info') {
+  if (!activeState) return;
+  const banner = activeState.shadow.querySelector('.readease-status-banner');
+  if (!banner) return;
+  if (!message) {
+    banner.textContent = '';
+    banner.classList.remove('is-visible', 'is-error');
+    return;
+  }
+  banner.textContent = message;
+  banner.classList.add('is-visible');
+  banner.classList.toggle('is-error', tone === 'error');
+}
+
 export function reloadReaderAudio() {
   if (activeState?.audioBar) {
     activeState.audioBar.reloadContent();
@@ -660,6 +680,7 @@ export function openReader(article, options = {}) {
 
   const statusBanner = document.createElement('div');
   statusBanner.className = 'readease-status-banner';
+  statusBanner.setAttribute('data-readease-ui', 'true');
   statusBanner.setAttribute('role', 'status');
 
   langSelect.addEventListener('change', (event) => {
@@ -712,6 +733,7 @@ export function openReader(article, options = {}) {
 
   const meta = document.createElement('div');
   meta.className = 'readease-meta';
+  meta.setAttribute('data-readease-ui', 'true');
   if (article.siteName) {
     const siteEl = document.createElement('span');
     siteEl.className = 'readease-site';
@@ -758,6 +780,7 @@ export function openReader(article, options = {}) {
   // Footer with exit/return button
   const footer = document.createElement('footer');
   footer.className = 'readease-footer';
+  footer.setAttribute('data-readease-ui', 'true');
   const sourceInfo = document.createElement('span');
   sourceInfo.textContent = 'Reading extracted content from the current page.';
   const backBtn = document.createElement('button');

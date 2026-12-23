@@ -72,6 +72,7 @@ function collectParagraphBlocks(articleRoot) {
 export function createAudioBar({ articleRoot, initialLanguage = 'eng_Latn' }) {
   const bar = document.createElement('div');
   bar.className = 'readease-audio-bar';
+  bar.setAttribute('data-readease-ui', 'true');
   bar.setAttribute('aria-label', 'Audio reading controls');
 
   const controls = document.createElement('div');
