@@ -84,12 +84,41 @@ pnpm generate:icons
 
 ### 3. Set up the Python FastAPI service
 
+Core API setup:
+
 ```bash
 cd services/ai-service
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+### 4. Install IndicTrans2 ML dependencies & download the model
+
+The service uses the distilled 200M model `ai4bharat/indictrans2-en-indic-dist-200M` (CPU-compatible).
+
+```bash
+cd services/ai-service
+source .venv/bin/activate
+pip install -r requirements-ml.txt
+
+# Optional (recommended for IndicTrans2's official IndicProcessor):
+pip install git+https://github.com/VarunGumma/IndicTransToolkit.git
+```
+
+Because `ai4bharat/indictrans2-en-indic-dist-200M` is a gated Hugging Face repository:
+
+1. Accept the model license at https://huggingface.co/ai4bharat/indictrans2-en-indic-dist-200M
+2. Authenticate locally with your Hugging Face token:
+   ```bash
+   hf auth login
+   ```
+   *(Or pass `HF_TOKEN=hf_...` when starting the service.)*
+3. Pre-download the model weights into the local Hugging Face cache (optional; the service also downloads on first startup):
+   ```bash
+   hf download ai4bharat/indictrans2-en-indic-dist-200M
+   ```
+4. To use a local folder path instead, set `READEASE_MODEL_PATH=/path/to/indictrans2-en-indic-dist-200M`.
 
 ## Running Locally
 
@@ -108,26 +137,38 @@ source .venv/bin/activate
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify the health endpoint:
+Verify the health endpoint (reports service status and model availability):
 
 ```bash
 curl http://127.0.0.1:8000/health
 ```
 
-Expected response:
+Translate English text to Hindi (`hin_Deva`):
 
-```json
-{
-  "status": "ok",
-  "service": "readease-ai-service",
-  "version": "0.1.0",
-  "supported_languages": [
-    {"code": "eng_Latn", "label": "English"},
-    {"code": "hin_Deva", "label": "Hindi"},
-    {"code": "ben_Beng", "label": "Bengali"}
-  ]
-}
+```bash
+curl -X POST http://127.0.0.1:8000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Reading accessibility helps everyone learn faster.\n\nReadEase adapts webpages to match your comfort.",
+    "target_language": "hin_Deva"
+  }'
 ```
+
+Translate an array of segments to Bengali (`ben_Beng`):
+
+```bash
+curl -X POST http://127.0.0.1:8000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "segments": [
+      "Welcome to ReadEase.",
+      "Clear typography improves comprehension."
+    ],
+    "target_language": "ben_Beng"
+  }'
+```
+
+> **Note:** When ML dependencies or gated Hugging Face weights are not available locally, `GET /health` reports `model.model_loaded: false` with a clear `model_error`, and `POST /translate` returns HTTP `503` (`model_unavailable`) rather than any fake or hardcoded translation.
 
 ### Build the Chrome extension
 

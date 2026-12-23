@@ -1,0 +1,9 @@
+# ML dependencies for local IndicTrans2 English -> Hindi/Bengali translation (CPU or CUDA)
+-r requirements.txt
+torch>=2.2.0
+transformers>=4.44.0
+sentencepiece>=0.2.0
+sacremoses>=0.1.1
+indic-nlp-library>=0.92
+# Optional official IndicTrans2 pre/postprocessor (recommended):
+# pip install git+https://github.com/VarunGumma/IndicTransToolkit.git

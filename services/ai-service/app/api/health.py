@@ -1,4 +1,8 @@
-from fastapi import APIRouter
+"""Health check endpoint reporting service and IndicTrans2 model availability."""
+
+from fastapi import APIRouter, Request
+
+from app.models.translation_model import translation_model_manager
 
 router = APIRouter(tags=["health"])
 
@@ -8,13 +12,23 @@ SUPPORTED_LANGUAGES = [
     {"code": "ben_Beng", "label": "Bengali"},
 ]
 
+SUPPORTED_PAIRS = [
+    {"source": "eng_Latn", "target": "hin_Deva"},
+    {"source": "eng_Latn", "target": "ben_Beng"},
+]
+
 
 @router.get("/health")
-def health_check() -> dict:
-    """Return service health status and supported language codes."""
+def health_check(request: Request) -> dict:
+    """Return service health status, supported pairs, and model availability."""
+    manager = getattr(request.app.state, "translation_model", translation_model_manager)
+    model_status = manager.status()
+
     return {
         "status": "ok",
         "service": "readease-ai-service",
         "version": "0.1.0",
         "supported_languages": SUPPORTED_LANGUAGES,
+        "supported_pairs": SUPPORTED_PAIRS,
+        "model": model_status,
     }
