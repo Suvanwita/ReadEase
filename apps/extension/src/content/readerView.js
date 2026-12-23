@@ -1,6 +1,15 @@
+import {
+  DEFAULT_READING_PREFERENCES,
+  getEffectiveSpacing,
+  getFontFamilyCss,
+  getThemePalette,
+  normalizeReadingPreferences,
+} from '@readease/adaptive-reader';
 import { DEFAULT_LANGUAGE_CODE, SUPPORTED_LANGUAGES } from '@readease/shared';
 
 const READER_HOST_ID = 'readease-reader-host';
+const FOCUS_ACTIVE_ATTR = 'data-readease-reader-focus-active';
+const FOCUS_BLOCK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre';
 
 const READER_STYLES = `
   :host {
@@ -8,11 +17,11 @@ const READER_STYLES = `
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 2147483647;
+    z-index: 2147483646;
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
       Roboto, "Helvetica Neue", Arial, sans-serif;
-    color: #1f2937;
-    background: #fbfaf7;
+    color: var(--re-text, #1f2937);
+    background: var(--re-bg, #fbf5e6);
   }
 
   *, *::before, *::after {
@@ -24,9 +33,10 @@ const READER_STYLES = `
     inset: 0;
     display: flex;
     flex-direction: column;
-    background: #fbfaf7;
-    color: #1f2937;
+    background: var(--re-bg, #fbf5e6);
+    color: var(--re-text, #1f2937);
     overflow: hidden;
+    transition: background-color 150ms ease, color 150ms ease;
   }
 
   .readease-toolbar {
@@ -35,9 +45,8 @@ const READER_STYLES = `
     justify-content: space-between;
     gap: 12px;
     padding: 10px 20px;
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid #e5e7eb;
+    background: var(--re-surface, #f3ead6);
+    border-bottom: 1px solid var(--re-border, #dfd2b5);
     flex-shrink: 0;
     flex-wrap: wrap;
   }
@@ -65,12 +74,12 @@ const READER_STYLES = `
     font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.01em;
-    color: #0f172a;
+    color: var(--re-text, #1f2937);
   }
 
   .readease-brand-tag {
     font-size: 12px;
-    color: #64748b;
+    color: var(--re-muted, #64748b);
     display: none;
   }
 
@@ -91,8 +100,8 @@ const READER_STYLES = `
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
+    background: var(--re-bg, #ffffff);
+    border: 1px solid var(--re-border, #cbd5e1);
     border-radius: 8px;
     padding: 4px 8px;
   }
@@ -100,13 +109,13 @@ const READER_STYLES = `
   .readease-lang-label {
     font-size: 12px;
     font-weight: 500;
-    color: #475569;
+    color: var(--re-muted, #475569);
   }
 
   .readease-select {
     font: inherit;
     font-size: 13px;
-    color: #0f172a;
+    color: var(--re-text, #0f172a);
     background: transparent;
     border: none;
     outline: none;
@@ -124,33 +133,33 @@ const READER_STYLES = `
     line-height: 1;
     padding: 8px 12px;
     border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #0f172a;
+    border: 1px solid var(--re-border, #cbd5e1);
+    background: var(--re-bg, #ffffff);
+    color: var(--re-text, #0f172a);
     cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease;
+    transition: opacity 120ms ease, border-color 120ms ease;
   }
 
   .readease-btn:hover {
-    background: #f1f5f9;
-    border-color: #94a3b8;
+    opacity: 0.88;
+    border-color: var(--re-accent, #0f766e);
+  }
+
+  .readease-btn-active {
+    border-color: var(--re-accent, #0f766e);
+    box-shadow: 0 0 0 1px var(--re-accent, #0f766e);
   }
 
   .readease-btn-exit {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #ffffff;
-  }
-
-  .readease-btn-exit:hover {
-    background: #1e293b;
-    border-color: #1e293b;
+    background: var(--re-text, #0f172a);
+    border-color: var(--re-text, #0f172a);
+    color: var(--re-bg, #ffffff);
   }
 
   .readease-btn:focus-visible,
   .readease-lang-group:focus-within,
   .readease-select:focus-visible {
-    outline: 2px solid #0d9488;
+    outline: 2px solid var(--re-accent, #0d9488);
     outline-offset: 2px;
   }
 
@@ -172,34 +181,34 @@ const READER_STYLES = `
     align-items: center;
     gap: 8px 14px;
     font-size: 13px;
-    color: #64748b;
+    color: var(--re-muted, #64748b);
     margin-bottom: 14px;
   }
 
   .readease-site {
     font-weight: 600;
-    color: #0f766e;
+    color: var(--re-accent, #0f766e);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     font-size: 11px;
   }
 
   .readease-title {
-    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif;
+    font-family: var(--re-font, Georgia, serif);
     font-size: clamp(28px, 4vw, 38px);
     line-height: 1.22;
     font-weight: 700;
     letter-spacing: -0.02em;
-    color: #0f172a;
+    color: var(--re-text, #0f172a);
     margin: 0 0 14px;
   }
 
   .readease-byline {
     font-size: 14px;
-    color: #475569;
+    color: var(--re-muted, #475569);
     margin: 0 0 28px;
     padding-bottom: 20px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--re-border, #e2e8f0);
   }
 
   .readease-status-banner {
@@ -207,9 +216,9 @@ const READER_STYLES = `
     margin: 0 0 20px;
     padding: 10px 14px;
     border-radius: 10px;
-    border: 1px solid #ccfbf1;
-    background: #f0fdfa;
-    color: #115e59;
+    border: 1px solid var(--re-accent, #0f766e);
+    background: var(--re-surface, #f0fdfa);
+    color: var(--re-text, #115e59);
     font-size: 13px;
   }
 
@@ -218,10 +227,13 @@ const READER_STYLES = `
   }
 
   .readease-article {
-    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif;
-    font-size: 18px;
-    line-height: 1.75;
-    color: #1f2937;
+    font-family: var(--re-font, Georgia, serif);
+    font-size: var(--re-font-size, 18px);
+    font-weight: var(--re-font-weight, 400);
+    letter-spacing: var(--re-letter-spacing, 0em);
+    word-spacing: var(--re-word-spacing, 0em);
+    line-height: var(--re-line-height, 1.75);
+    color: var(--re-text, #1f2937);
     overflow-wrap: break-word;
   }
 
@@ -235,12 +247,13 @@ const READER_STYLES = `
   .readease-article h4,
   .readease-article h5,
   .readease-article h6 {
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #0f172a;
+    font-family: var(--re-font, ui-sans-serif, system-ui, sans-serif);
+    color: var(--re-text, #0f172a);
     font-weight: 700;
     line-height: 1.3;
-    letter-spacing: -0.015em;
-    margin: 1.9em 0 0.7em;
+    letter-spacing: var(--re-letter-spacing, -0.015em);
+    word-spacing: var(--re-word-spacing, 0em);
+    margin: 1.8em 0 0.7em;
   }
 
   .readease-article h1 { font-size: 1.6em; }
@@ -249,7 +262,7 @@ const READER_STYLES = `
   .readease-article h4 { font-size: 1.05em; }
 
   .readease-article p {
-    margin: 0 0 1.25em;
+    margin: 0 0 var(--re-paragraph-spacing, 1.25em);
   }
 
   .readease-article ul,
@@ -263,14 +276,10 @@ const READER_STYLES = `
   }
 
   .readease-article a {
-    color: #0f766e;
+    color: var(--re-accent, #0f766e);
     text-decoration: underline;
     text-decoration-thickness: 1.5px;
     text-underline-offset: 2px;
-  }
-
-  .readease-article a:hover {
-    color: #115e59;
   }
 
   .readease-article img {
@@ -279,7 +288,7 @@ const READER_STYLES = `
     height: auto;
     margin: 1.6em auto 0.6em;
     border-radius: 10px;
-    background: #e2e8f0;
+    background: var(--re-surface, #e2e8f0);
   }
 
   .readease-article figure {
@@ -296,14 +305,14 @@ const READER_STYLES = `
     font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-size: 13px;
     line-height: 1.5;
-    color: #64748b;
+    color: var(--re-muted, #64748b);
   }
 
   .readease-article blockquote {
     margin: 1.6em 0;
     padding: 0.2em 0 0.2em 1.2em;
-    border-left: 4px solid #0d9488;
-    color: #334155;
+    border-left: 4px solid var(--re-accent, #0d9488);
+    color: var(--re-muted, #334155);
     font-style: italic;
   }
 
@@ -311,8 +320,8 @@ const READER_STYLES = `
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     font-size: 14px;
     line-height: 1.6;
-    background: #0f172a;
-    color: #e2e8f0;
+    background: var(--re-code-bg, #0f172a);
+    color: var(--re-code-text, #e2e8f0);
     padding: 16px 18px;
     border-radius: 10px;
     overflow-x: auto;
@@ -322,8 +331,8 @@ const READER_STYLES = `
   .readease-article code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     font-size: 0.88em;
-    background: #e2e8f0;
-    color: #0f172a;
+    background: var(--re-code-bg, #e2e8f0);
+    color: var(--re-code-text, #0f172a);
     padding: 2px 5px;
     border-radius: 4px;
   }
@@ -348,44 +357,60 @@ const READER_STYLES = `
 
   .readease-article th,
   .readease-article td {
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--re-border, #cbd5e1);
     padding: 8px 12px;
     text-align: left;
   }
 
   .readease-article th {
-    background: #f1f5f9;
+    background: var(--re-surface, #f1f5f9);
     font-weight: 600;
-    color: #0f172a;
+    color: var(--re-text, #0f172a);
   }
 
   .readease-article hr {
     border: 0;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--re-border, #e2e8f0);
     margin: 2em 0;
+  }
+
+  /* Focus Mode inside Reader View */
+  .readease-shell[data-focus="true"] .readease-article p,
+  .readease-shell[data-focus="true"] .readease-article li,
+  .readease-shell[data-focus="true"] .readease-article blockquote,
+  .readease-shell[data-focus="true"] .readease-article pre,
+  .readease-shell[data-focus="true"] .readease-article h1,
+  .readease-shell[data-focus="true"] .readease-article h2,
+  .readease-shell[data-focus="true"] .readease-article h3,
+  .readease-shell[data-focus="true"] .readease-article h4,
+  .readease-shell[data-focus="true"] .readease-article h5,
+  .readease-shell[data-focus="true"] .readease-article h6 {
+    opacity: 0.3;
+    transition: opacity 140ms ease, outline-color 140ms ease;
+  }
+
+  .readease-shell[data-focus="true"] .readease-article [${FOCUS_ACTIVE_ATTR}="true"],
+  .readease-shell[data-focus="true"] .readease-article [${FOCUS_ACTIVE_ATTR}="true"] * {
+    opacity: 1;
+  }
+
+  .readease-shell[data-focus="true"] .readease-article [${FOCUS_ACTIVE_ATTR}="true"] {
+    border-radius: 6px;
+    outline: 2px solid var(--re-ruler-border, rgba(202, 138, 4, 0.6));
+    outline-offset: 6px;
   }
 
   .readease-footer {
     margin-top: 48px;
     padding-top: 20px;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--re-border, #e2e8f0);
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
     font-size: 13px;
-    color: #64748b;
-  }
-
-  .readease-source-link {
-    color: #0f766e;
-    text-decoration: none;
-    font-weight: 500;
-  }
-
-  .readease-source-link:hover {
-    text-decoration: underline;
+    color: var(--re-muted, #64748b);
   }
 `;
 
@@ -415,6 +440,33 @@ const SETTINGS_ICON =
 const CLOSE_ICON = '<path d="M18 6 6 18" /><path d="m6 6 12 12" />';
 
 let activeState = null;
+
+function applyCssVars(host, shell, rawPrefs) {
+  const prefs = normalizeReadingPreferences(rawPrefs);
+  const theme = getThemePalette(prefs.theme);
+  const fontCss = getFontFamilyCss(prefs);
+  const spacing = getEffectiveSpacing(prefs);
+
+  host.style.setProperty('--re-bg', theme.background);
+  host.style.setProperty('--re-surface', theme.surface);
+  host.style.setProperty('--re-text', theme.text);
+  host.style.setProperty('--re-muted', theme.muted);
+  host.style.setProperty('--re-border', theme.border);
+  host.style.setProperty('--re-accent', theme.accent);
+  host.style.setProperty('--re-code-bg', theme.codeBg);
+  host.style.setProperty('--re-code-text', theme.codeText);
+  host.style.setProperty('--re-ruler-border', theme.rulerBorder);
+  host.style.setProperty('--re-font', fontCss);
+  host.style.setProperty('--re-font-size', `${prefs.fontSize}px`);
+  host.style.setProperty('--re-font-weight', String(prefs.fontWeight));
+  host.style.setProperty('--re-letter-spacing', `${spacing.letterSpacing}em`);
+  host.style.setProperty('--re-word-spacing', `${spacing.wordSpacing}em`);
+  host.style.setProperty('--re-line-height', String(spacing.lineHeight));
+  host.style.setProperty('--re-paragraph-spacing', `${spacing.paragraphSpacing}em`);
+
+  shell.setAttribute('data-theme', prefs.theme);
+  shell.setAttribute('data-focus', String(prefs.focusMode));
+}
 
 function restorePageState() {
   if (!activeState) return;
@@ -470,6 +522,16 @@ export function updateReaderLanguage(languageCode) {
   }
 }
 
+export function applyReaderPreferences(rawPrefs) {
+  if (!activeState) return;
+  const prefs = normalizeReadingPreferences(rawPrefs);
+  applyCssVars(activeState.host, activeState.shell, prefs);
+  activeState.focusBtn.classList.toggle('readease-btn-active', prefs.focusMode);
+  activeState.focusBtn.setAttribute('aria-pressed', String(prefs.focusMode));
+  activeState.rulerBtn.classList.toggle('readease-btn-active', prefs.readingRuler);
+  activeState.rulerBtn.setAttribute('aria-pressed', String(prefs.readingRuler));
+}
+
 export function closeReader() {
   restorePageState();
 }
@@ -480,10 +542,14 @@ export function closeReader() {
 export function openReader(article, options = {}) {
   const {
     targetLanguage = DEFAULT_LANGUAGE_CODE,
+    preferences = DEFAULT_READING_PREFERENCES,
     onExit = () => closeReader(),
     onOpenSettings = () => {},
     onLanguageChange = () => {},
+    onPreferencesPatch = () => {},
   } = options;
+
+  const initialPrefs = normalizeReadingPreferences(preferences);
 
   // Replace existing overlay cleanly if already open.
   if (activeState) {
@@ -514,6 +580,7 @@ export function openReader(article, options = {}) {
 
   const shell = document.createElement('div');
   shell.className = 'readease-shell';
+  applyCssVars(host, shell, initialPrefs);
 
   // Toolbar
   const toolbar = document.createElement('header');
@@ -534,6 +601,28 @@ export function openReader(article, options = {}) {
 
   const controls = document.createElement('div');
   controls.className = 'readease-controls';
+
+  // Quick Reading Ruler toggle inside Reader Mode
+  const rulerBtn = document.createElement('button');
+  rulerBtn.type = 'button';
+  rulerBtn.className = `readease-btn${initialPrefs.readingRuler ? ' readease-btn-active' : ''}`;
+  rulerBtn.setAttribute('aria-pressed', String(initialPrefs.readingRuler));
+  rulerBtn.textContent = 'Ruler';
+  rulerBtn.addEventListener('click', () => {
+    const next = rulerBtn.getAttribute('aria-pressed') !== 'true';
+    onPreferencesPatch({ readingRuler: next });
+  });
+
+  // Quick Focus Mode toggle inside Reader Mode
+  const focusBtn = document.createElement('button');
+  focusBtn.type = 'button';
+  focusBtn.className = `readease-btn${initialPrefs.focusMode ? ' readease-btn-active' : ''}`;
+  focusBtn.setAttribute('aria-pressed', String(initialPrefs.focusMode));
+  focusBtn.textContent = 'Focus';
+  focusBtn.addEventListener('click', () => {
+    const next = focusBtn.getAttribute('aria-pressed') !== 'true';
+    onPreferencesPatch({ focusMode: next });
+  });
 
   // Translation controls
   const langGroup = document.createElement('div');
@@ -590,7 +679,7 @@ export function openReader(article, options = {}) {
   exitBtn.appendChild(exitText);
   exitBtn.addEventListener('click', () => onExit());
 
-  controls.append(langGroup, settingsBtn, exitBtn);
+  controls.append(rulerBtn, focusBtn, langGroup, settingsBtn, exitBtn);
   toolbar.append(brand, controls);
 
   // Article body
@@ -634,7 +723,20 @@ export function openReader(article, options = {}) {
   contentEl.innerHTML = article.contentHtml;
   container.appendChild(contentEl);
 
-  // Footer with exit/return link
+  // Focus mode tracking inside Shadow DOM article
+  let activeFocusBlock = null;
+  const updateFocusBlock = (target) => {
+    const block = target?.closest ? target.closest(FOCUS_BLOCK_SELECTOR) : null;
+    if (!block || !contentEl.contains(block) || block === activeFocusBlock) return;
+    if (activeFocusBlock) activeFocusBlock.removeAttribute(FOCUS_ACTIVE_ATTR);
+    activeFocusBlock = block;
+    activeFocusBlock.setAttribute(FOCUS_ACTIVE_ATTR, 'true');
+  };
+  contentEl.addEventListener('pointerover', (e) => updateFocusBlock(e.target), { passive: true });
+  contentEl.addEventListener('focusin', (e) => updateFocusBlock(e.target), { passive: true });
+  contentEl.addEventListener('touchstart', (e) => updateFocusBlock(e.target), { passive: true });
+
+  // Footer with exit/return button
   const footer = document.createElement('footer');
   footer.className = 'readease-footer';
   const sourceInfo = document.createElement('span');
@@ -670,7 +772,10 @@ export function openReader(article, options = {}) {
 
   activeState = {
     host,
+    shell,
     shadow,
+    focusBtn,
+    rulerBtn,
     prevHtmlOverflow,
     prevBodyOverflow,
     prevAriaHidden,

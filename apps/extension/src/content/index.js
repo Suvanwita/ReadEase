@@ -1,6 +1,12 @@
+import {
+  applyAdaptivePreferencesToPage,
+  DEFAULT_READING_PREFERENCES,
+  normalizeReadingPreferences,
+} from '@readease/adaptive-reader';
 import { extractArticle } from '@readease/content-engine';
 import { DEFAULT_LANGUAGE_CODE, MESSAGE_TYPES, STORAGE_KEYS } from '@readease/shared';
 import {
+  applyReaderPreferences,
   closeReader,
   isReaderOpen,
   openReader,
@@ -8,6 +14,15 @@ import {
 } from './readerView.js';
 
 let currentLanguage = DEFAULT_LANGUAGE_CODE;
+let currentPreferences = { ...DEFAULT_READING_PREFERENCES };
+
+function syncAdaptiveState() {
+  const readerOpen = isReaderOpen();
+  if (readerOpen) {
+    applyReaderPreferences(currentPreferences);
+  }
+  applyAdaptivePreferencesToPage(currentPreferences, { readerOpen });
+}
 
 function applyStateAttributes(enabled, language) {
   const root = document.documentElement;
@@ -29,6 +44,20 @@ function notifySettingsPatch(patch) {
     });
 }
 
+function updatePreferencesPatch(patch) {
+  currentPreferences = normalizeReadingPreferences({
+    ...currentPreferences,
+    ...patch,
+  });
+  syncAdaptiveState();
+  chrome.runtime
+    .sendMessage({
+      type: MESSAGE_TYPES.UPDATE_READING_PREFERENCES,
+      payload: currentPreferences,
+    })
+    .catch(() => {});
+}
+
 function activateReader(language) {
   const targetLang = language || currentLanguage;
   const article = extractArticle(document, { url: window.location.href });
@@ -43,9 +72,11 @@ function activateReader(language) {
 
   const summary = openReader(article, {
     targetLanguage: targetLang,
+    preferences: currentPreferences,
     onExit: () => {
       closeReader();
       applyStateAttributes(false, currentLanguage);
+      syncAdaptiveState();
       notifySettingsPatch({ [STORAGE_KEYS.ENABLED]: false });
     },
     onOpenSettings: () => {
@@ -56,9 +87,13 @@ function activateReader(language) {
       applyStateAttributes(true, nextLang);
       notifySettingsPatch({ [STORAGE_KEYS.TARGET_LANGUAGE]: nextLang });
     },
+    onPreferencesPatch: (patch) => {
+      updatePreferencesPatch(patch);
+    },
   });
 
   applyStateAttributes(true, targetLang);
+  syncAdaptiveState();
   return {
     ok: true,
     active: true,
@@ -69,22 +104,43 @@ function activateReader(language) {
 function deactivateReader() {
   closeReader();
   applyStateAttributes(false, currentLanguage);
+  syncAdaptiveState();
   return {
     ok: true,
     active: false,
   };
 }
 
-// Keep dataset metadata synced without auto-covering pages on load.
+// Initialize stored language and adaptive reading preferences on page load.
 chrome.storage.local
-  .get([STORAGE_KEYS.TARGET_LANGUAGE])
+  .get([STORAGE_KEYS.TARGET_LANGUAGE, STORAGE_KEYS.READING_PREFERENCES])
   .then((settings) => {
     currentLanguage = settings?.[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE;
+    currentPreferences = normalizeReadingPreferences(settings?.[STORAGE_KEYS.READING_PREFERENCES]);
     applyStateAttributes(isReaderOpen(), currentLanguage);
+    syncAdaptiveState();
   })
   .catch(() => {
     // Ignore storage errors on restricted frames.
   });
+
+// Also react immediately to storage changes from Options or Popup.
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return;
+
+  if (changes[STORAGE_KEYS.READING_PREFERENCES]) {
+    currentPreferences = normalizeReadingPreferences(
+      changes[STORAGE_KEYS.READING_PREFERENCES].newValue
+    );
+    syncAdaptiveState();
+  }
+
+  if (changes[STORAGE_KEYS.TARGET_LANGUAGE]) {
+    currentLanguage = changes[STORAGE_KEYS.TARGET_LANGUAGE].newValue || DEFAULT_LANGUAGE_CODE;
+    updateReaderLanguage(currentLanguage);
+    applyStateAttributes(isReaderOpen(), currentLanguage);
+  }
+});
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const { type, payload } = message || {};
@@ -103,6 +159,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     updateReaderLanguage(nextLang);
     applyStateAttributes(isReaderOpen(), nextLang);
     sendResponse({ ok: true, active: isReaderOpen() });
+    return false;
+  }
+
+  if (type === MESSAGE_TYPES.READING_PREFERENCES_UPDATED) {
+    currentPreferences = normalizeReadingPreferences(payload);
+    syncAdaptiveState();
+    sendResponse({ ok: true });
     return false;
   }
 

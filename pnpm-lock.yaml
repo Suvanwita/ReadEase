@@ -14,6 +14,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@readease/adaptive-reader':
+        specifier: workspace:*
+        version: link:../../packages/adaptive-reader
       '@readease/content-engine':
         specifier: workspace:*
         version: link:../../packages/content-engine
@@ -39,6 +42,8 @@ importers:
       vite:
         specifier: ^6.0.0
         version: 6.4.6(jiti@2.7.0)(lightningcss@1.33.0)
+
+  packages/adaptive-reader: {}
 
   packages/content-engine:
     dependencies:

@@ -1,4 +1,9 @@
 import {
+  DEFAULT_PROFILE_ID,
+  DEFAULT_READING_PREFERENCES,
+  normalizeReadingPreferences,
+} from '@readease/adaptive-reader';
+import {
   DEFAULT_AI_SERVICE_URL,
   DEFAULT_SETTINGS,
   MESSAGE_TYPES,
@@ -96,6 +101,15 @@ chrome.runtime.onInstalled.addListener(async () => {
       missing[key] = value;
     }
   }
+  if (existing[STORAGE_KEYS.READING_PREFERENCES] === undefined) {
+    missing[STORAGE_KEYS.READING_PREFERENCES] = DEFAULT_READING_PREFERENCES;
+  }
+  if (existing[STORAGE_KEYS.READING_PROFILES] === undefined) {
+    missing[STORAGE_KEYS.READING_PROFILES] = [];
+  }
+  if (existing[STORAGE_KEYS.ACTIVE_PROFILE_ID] === undefined) {
+    missing[STORAGE_KEYS.ACTIVE_PROFILE_ID] = DEFAULT_PROFILE_ID;
+  }
 
   if (Object.keys(missing).length > 0) {
     await chrome.storage.local.set(missing);
@@ -157,6 +171,31 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             error: 'Reader mode is unavailable on this page (try a regular webpage).',
           });
         }
+      })
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  if (type === MESSAGE_TYPES.UPDATE_READING_PREFERENCES) {
+    const normalized = normalizeReadingPreferences(payload);
+    chrome.storage.local
+      .set({ [STORAGE_KEYS.READING_PREFERENCES]: normalized })
+      .then(async () => {
+        try {
+          const tabs = await chrome.tabs.query({});
+          for (const tab of tabs) {
+            if (!tab.id) continue;
+            chrome.tabs
+              .sendMessage(tab.id, {
+                type: MESSAGE_TYPES.READING_PREFERENCES_UPDATED,
+                payload: normalized,
+              })
+              .catch(() => {});
+          }
+        } catch {
+          // Ignore tab broadcast errors.
+        }
+        sendResponse({ ok: true, preferences: normalized });
       })
       .catch((error) => sendResponse({ ok: false, error: String(error) }));
     return true;

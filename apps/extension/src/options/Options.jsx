@@ -1,43 +1,134 @@
 import { useEffect, useState } from 'react';
 import {
+  createProfile,
+  DEFAULT_PROFILE_ID,
+  DEFAULT_READING_PREFERENCES,
+  getEffectiveSpacing,
+  getFontFamilyCss,
+  getThemePalette,
+  normalizeReadingPreferences,
+} from '@readease/adaptive-reader';
+import {
   DEFAULT_AI_SERVICE_URL,
   DEFAULT_LANGUAGE_CODE,
-  DEFAULT_SETTINGS,
   MESSAGE_TYPES,
   STORAGE_KEYS,
   SUPPORTED_LANGUAGES,
 } from '@readease/shared';
+import AdaptiveControls from '../components/AdaptiveControls.jsx';
 
 export default function Options() {
-  const [enabled, setEnabled] = useState(DEFAULT_SETTINGS[STORAGE_KEYS.ENABLED]);
   const [targetLanguage, setTargetLanguage] = useState(DEFAULT_LANGUAGE_CODE);
   const [aiServiceUrl, setAiServiceUrl] = useState(DEFAULT_AI_SERVICE_URL);
+  const [preferences, setPreferences] = useState(DEFAULT_READING_PREFERENCES);
+  const [profiles, setProfiles] = useState([]);
+  const [activeProfileId, setActiveProfileId] = useState(DEFAULT_PROFILE_ID);
   const [savedNotice, setSavedNotice] = useState('');
   const [healthResult, setHealthResult] = useState(null);
 
   useEffect(() => {
-    chrome.runtime.sendMessage({ type: MESSAGE_TYPES.GET_SETTINGS }, (response) => {
-      if (!chrome.runtime.lastError && response?.ok && response.settings) {
-        setEnabled(Boolean(response.settings[STORAGE_KEYS.ENABLED]));
-        setTargetLanguage(
-          response.settings[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE
+    chrome.storage.local
+      .get([
+        STORAGE_KEYS.TARGET_LANGUAGE,
+        STORAGE_KEYS.AI_SERVICE_URL,
+        STORAGE_KEYS.READING_PREFERENCES,
+        STORAGE_KEYS.READING_PROFILES,
+        STORAGE_KEYS.ACTIVE_PROFILE_ID,
+      ])
+      .then((stored) => {
+        if (stored[STORAGE_KEYS.TARGET_LANGUAGE]) {
+          setTargetLanguage(stored[STORAGE_KEYS.TARGET_LANGUAGE]);
+        }
+        if (stored[STORAGE_KEYS.AI_SERVICE_URL]) {
+          setAiServiceUrl(stored[STORAGE_KEYS.AI_SERVICE_URL]);
+        }
+        setPreferences(normalizeReadingPreferences(stored[STORAGE_KEYS.READING_PREFERENCES]));
+        setProfiles(
+          Array.isArray(stored[STORAGE_KEYS.READING_PROFILES])
+            ? stored[STORAGE_KEYS.READING_PROFILES]
+            : []
         );
-        setAiServiceUrl(
-          response.settings[STORAGE_KEYS.AI_SERVICE_URL] || DEFAULT_AI_SERVICE_URL
-        );
-      }
-    });
+        setActiveProfileId(stored[STORAGE_KEYS.ACTIVE_PROFILE_ID] || DEFAULT_PROFILE_ID);
+      })
+      .catch(() => {});
   }, []);
 
-  const handleSave = (event) => {
+  const flashSaved = (message) => {
+    setSavedNotice(message);
+    setTimeout(() => setSavedNotice(''), 2000);
+  };
+
+  const persistPreferences = (nextPrefs) => {
+    const normalized = normalizeReadingPreferences(nextPrefs);
+    setPreferences(normalized);
+    chrome.runtime.sendMessage({
+      type: MESSAGE_TYPES.UPDATE_READING_PREFERENCES,
+      payload: normalized,
+    });
+    flashSaved('Updated immediately.');
+  };
+
+  const persistProfiles = (nextProfiles, nextActiveId) => {
+    setProfiles(nextProfiles);
+    setActiveProfileId(nextActiveId);
+    chrome.storage.local.set({
+      [STORAGE_KEYS.READING_PROFILES]: nextProfiles,
+      [STORAGE_KEYS.ACTIVE_PROFILE_ID]: nextActiveId,
+    });
+  };
+
+  const handleSelectProfile = (profileId) => {
+    if (profileId === DEFAULT_PROFILE_ID) {
+      persistProfiles(profiles, DEFAULT_PROFILE_ID);
+      persistPreferences(DEFAULT_READING_PREFERENCES);
+      flashSaved('Switched to Default settings.');
+      return;
+    }
+
+    const profile = profiles.find((p) => p.id === profileId);
+    if (!profile) return;
+    persistProfiles(profiles, profile.id);
+    persistPreferences(profile.settings);
+    flashSaved(`Applied profile "${profile.name}".`);
+  };
+
+  const handleCreateProfile = (name, currentSettings) => {
+    const next = createProfile(name, currentSettings);
+    const nextList = [...profiles, next];
+    persistProfiles(nextList, next.id);
+    flashSaved(`Created profile "${next.name}".`);
+  };
+
+  const handleUpdateProfile = (profileId, { name, settings }) => {
+    const nextList = profiles.map((p) =>
+      p.id === profileId
+        ? { ...p, name: name || p.name, settings: normalizeReadingPreferences(settings) }
+        : p
+    );
+    persistProfiles(nextList, profileId);
+    flashSaved('Profile updated.');
+  };
+
+  const handleDeleteProfile = (profileId) => {
+    const nextList = profiles.filter((p) => p.id !== profileId);
+    const nextActiveId = activeProfileId === profileId ? DEFAULT_PROFILE_ID : activeProfileId;
+    persistProfiles(nextList, nextActiveId);
+    flashSaved('Profile deleted.');
+  };
+
+  const handleResetDefault = () => {
+    persistProfiles(profiles, DEFAULT_PROFILE_ID);
+    persistPreferences(DEFAULT_READING_PREFERENCES);
+    flashSaved('Restored default reading settings.');
+  };
+
+  const handleSaveGeneral = (event) => {
     event.preventDefault();
     const cleanedUrl = aiServiceUrl.trim().replace(/\/+$/, '') || DEFAULT_AI_SERVICE_URL;
-
     chrome.runtime.sendMessage(
       {
         type: MESSAGE_TYPES.UPDATE_SETTINGS,
         payload: {
-          [STORAGE_KEYS.ENABLED]: enabled,
           [STORAGE_KEYS.TARGET_LANGUAGE]: targetLanguage,
           [STORAGE_KEYS.AI_SERVICE_URL]: cleanedUrl,
         },
@@ -45,8 +136,7 @@ export default function Options() {
       (response) => {
         if (!chrome.runtime.lastError && response?.ok) {
           setAiServiceUrl(cleanedUrl);
-          setSavedNotice('Settings saved.');
-          setTimeout(() => setSavedNotice(''), 2500);
+          flashSaved('General settings saved.');
         }
       }
     );
@@ -75,131 +165,196 @@ export default function Options() {
     );
   };
 
+  const theme = getThemePalette(preferences.theme);
+  const spacing = getEffectiveSpacing(preferences);
+  const fontCss = getFontFamilyCss(preferences);
+
   return (
-    <main className="mx-auto max-w-2xl px-6 py-10">
-      <header className="mb-8 flex items-center gap-3 border-b border-slate-200 pb-5">
-        <div
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-indigo-600 text-white shadow-sm"
-          aria-hidden="true"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-6 w-6"
+    <main className="mx-auto max-w-6xl px-6 py-8">
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div className="flex items-center gap-3">
+          <div
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-indigo-600 text-white shadow-sm"
+            aria-hidden="true"
           >
-            <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4.5A2.5 2.5 0 0 0 2 19.5Z" />
-            <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5.5a2.5 2.5 0 0 1 2.5 2.5Z" />
-          </svg>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-6 w-6"
+            >
+              <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4.5A2.5 2.5 0 0 0 2 19.5Z" />
+              <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5.5a2.5 2.5 0 0 1 2.5 2.5Z" />
+            </svg>
+          </div>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              ReadEase Adaptive Reading Settings
+            </h1>
+            <p className="text-sm text-slate-600">
+              Changes apply immediately and persist across browser restarts.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            ReadEase Settings
-          </h1>
-          <p className="text-sm text-slate-600">
-            Configure default reading accessibility preferences and local AI service connection.
-          </p>
-        </div>
+
+        {savedNotice && (
+          <span
+            role="status"
+            className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700"
+          >
+            {savedNotice}
+          </span>
+        )}
       </header>
 
-      <form onSubmit={handleSave} className="space-y-6">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="text-base font-medium text-slate-900">General preferences</h2>
+      <div className="grid gap-8 lg:grid-cols-[1.25fr_0.9fr]">
+        <div className="space-y-6">
+          <AdaptiveControls
+            preferences={preferences}
+            onChange={persistPreferences}
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            onSelectProfile={handleSelectProfile}
+            onCreateProfile={handleCreateProfile}
+            onUpdateProfile={handleUpdateProfile}
+            onDeleteProfile={handleDeleteProfile}
+            onResetDefault={handleResetDefault}
+          />
 
-          <div className="mt-4 flex items-center justify-between border-b border-slate-100 pb-4">
-            <div>
-              <label htmlFor="default-enabled" className="text-sm font-medium text-slate-800">
-                Enable reading assistance
+          {/* General & AI Service */}
+          <form
+            onSubmit={handleSaveGeneral}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+          >
+            <h2 className="text-base font-semibold text-slate-900">
+              Language &amp; local AI service
+            </h2>
+
+            <div className="mt-4">
+              <label
+                htmlFor="default-language"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Default translation language
               </label>
-              <p className="text-xs text-slate-500">
-                Toggle ReadEase state stored in the browser extension.
+              <select
+                id="default-language"
+                value={targetLanguage}
+                onChange={(e) => setTargetLanguage(e.target.value)}
+                className="mt-2 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:bg-white"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label} — {lang.nativeLabel} ({lang.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <input
+                type="url"
+                aria-label="Local AI service URL"
+                value={aiServiceUrl}
+                onChange={(e) => setAiServiceUrl(e.target.value)}
+                placeholder={DEFAULT_AI_SERVICE_URL}
+                className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleTestConnection}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+              >
+                Test connection
+              </button>
+            </div>
+
+            {healthResult && (
+              <p
+                className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+                  healthResult.status === 'ok'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : healthResult.status === 'error'
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                }`}
+              >
+                {healthResult.text}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="mt-4 rounded-xl bg-slate-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+            >
+              Save general settings
+            </button>
+          </form>
+        </div>
+
+        {/* Live Preview Pane */}
+        <aside className="lg:sticky lg:top-6 lg:self-start">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">Live preview</h2>
+              <span className="text-xs text-slate-500">
+                {theme.label}
+                {preferences.dyslexiaFriendly ? ' · Dyslexia-friendly' : ''}
+                {preferences.readingRuler ? ' · Ruler on' : ''}
+                {preferences.focusMode ? ' · Focus on' : ''}
+              </span>
+            </div>
+
+            <div
+              className="relative overflow-hidden rounded-xl border p-6 transition-colors"
+              style={{
+                backgroundColor: theme.background,
+                color: theme.text,
+                borderColor: theme.border,
+                fontFamily: fontCss,
+                fontSize: `${preferences.fontSize}px`,
+                fontWeight: preferences.fontWeight,
+                letterSpacing: `${spacing.letterSpacing}em`,
+                wordSpacing: `${spacing.wordSpacing}em`,
+                lineHeight: spacing.lineHeight,
+              }}
+            >
+              <h3
+                className="mb-3 font-bold"
+                style={{
+                  fontSize: '1.3em',
+                  lineHeight: 1.25,
+                  opacity: preferences.focusMode ? 0.35 : 1,
+                }}
+              >
+                Comfortable reading adapts to you
+              </h3>
+
+              <p
+                style={{
+                  marginBottom: `${spacing.paragraphSpacing}em`,
+                  outline: preferences.focusMode ? `2px solid ${theme.rulerBorder}` : 'none',
+                  outlineOffset: '4px',
+                  borderRadius: '6px',
+                  backgroundColor: preferences.readingRuler ? theme.rulerBg : 'transparent',
+                }}
+              >
+                Adjust font size, weight, spacing, and color themes to see how articles feel
+                before opening ReadEase on any webpage.
+              </p>
+
+              <p style={{ opacity: preferences.focusMode ? 0.35 : 1 }}>
+                When focus mode is active, surrounding paragraphs gently fade so your eyes stay
+                anchored on the passage you are reading right now.
               </p>
             </div>
-            <input
-              id="default-enabled"
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
-            />
           </div>
-
-          <div className="mt-4">
-            <label htmlFor="default-language" className="block text-sm font-medium text-slate-800">
-              Default translation language
-            </label>
-            <select
-              id="default-language"
-              value={targetLanguage}
-              onChange={(e) => setTargetLanguage(e.target.value)}
-              className="mt-2 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:bg-white"
-            >
-              {SUPPORTED_LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.label} — {lang.nativeLabel} ({lang.code})
-                </option>
-              ))}
-            </select>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="text-base font-medium text-slate-900">Local AI service</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Endpoint used to check service health and communicate with the FastAPI backend.
-          </p>
-
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <input
-              type="url"
-              aria-label="Local AI service URL"
-              value={aiServiceUrl}
-              onChange={(e) => setAiServiceUrl(e.target.value)}
-              placeholder={DEFAULT_AI_SERVICE_URL}
-              className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:bg-white"
-            />
-            <button
-              type="button"
-              onClick={handleTestConnection}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-            >
-              Test connection
-            </button>
-          </div>
-
-          {healthResult && (
-            <p
-              className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-                healthResult.status === 'ok'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : healthResult.status === 'error'
-                    ? 'border-rose-200 bg-rose-50 text-rose-800'
-                    : 'border-amber-200 bg-amber-50 text-amber-800'
-              }`}
-            >
-              {healthResult.text}
-            </p>
-          )}
-        </section>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
-          >
-            Save settings
-          </button>
-          {savedNotice && (
-            <span className="text-sm font-medium text-emerald-700" role="status">
-              {savedNotice}
-            </span>
-          )}
-        </div>
-      </form>
+        </aside>
+      </div>
     </main>
   );
 }
