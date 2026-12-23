@@ -434,6 +434,68 @@ export default function Popup() {
         </button>
       </header>
 
+      {/* READING AIDS */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+          Reading Aids
+        </h2>
+        <div className="mt-2.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p id="popup-apply-page-label" className="text-[13px] font-medium text-slate-900">
+                Apply styles directly to webpages
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Outside ReadEase reading mode.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={prefs.applyToPage}
+              aria-labelledby="popup-apply-page-label"
+              onClick={() => updatePrefs({ applyToPage: !prefs.applyToPage })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                prefs.applyToPage ? 'bg-teal-700' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  prefs.applyToPage ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p id="popup-focus-mode-label" className="text-[13px] font-medium text-slate-900">
+                Focus mode
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Dim surrounding text to emphasize current block.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={prefs.focusMode}
+              aria-labelledby="popup-focus-mode-label"
+              onClick={() => updatePrefs({ focusMode: !prefs.focusMode })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                prefs.focusMode ? 'bg-teal-700' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  prefs.focusMode ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* TYPOGRAPHY */}
       <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
         <h2 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
