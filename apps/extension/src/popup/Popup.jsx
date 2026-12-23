@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_LANGUAGE_CODE,
   DEFAULT_SETTINGS,
+  LANGUAGE_BY_CODE,
   MESSAGE_TYPES,
   STORAGE_KEYS,
   SUPPORTED_LANGUAGES,
@@ -32,9 +33,16 @@ function LogoMark() {
 
 export default function Popup() {
   const [enabled, setEnabled] = useState(DEFAULT_SETTINGS[STORAGE_KEYS.ENABLED]);
-  const [targetLanguage, setTargetLanguage] = useState(DEFAULT_LANGUAGE_CODE);
+  const [targetLanguage, setTargetLanguage] = useState('hin_Deva');
   const [health, setHealth] = useState({ status: 'checking', detail: 'Checking...' });
   const [pageNotice, setPageNotice] = useState(null);
+  const [translationStatus, setTranslationStatus] = useState({
+    active: false,
+    scope: null,
+    targetLanguage: null,
+  });
+  const [translationBusy, setTranslationBusy] = useState(null); // 'page' | 'article' | 'selection' | 'restore' | null
+  const [translationNotice, setTranslationNotice] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const checkHealth = useCallback(() => {
@@ -48,10 +56,10 @@ export default function Popup() {
         return;
       }
 
-      const serviceStatus = response.data?.status || 'ok';
+      const modelLoaded = Boolean(response.data?.model?.model_loaded);
       setHealth({
-        status: 'online',
-        detail: `Connected (${serviceStatus})`,
+        status: modelLoaded ? 'online' : 'degraded',
+        detail: modelLoaded ? 'IndicTrans2 ready' : 'Service up (model not loaded)',
       });
     });
   }, []);
@@ -59,15 +67,17 @@ export default function Popup() {
   useEffect(() => {
     chrome.runtime.sendMessage({ type: MESSAGE_TYPES.GET_SETTINGS }, (response) => {
       if (!chrome.runtime.lastError && response?.ok && response.settings) {
-        setTargetLanguage(
-          response.settings[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE
-        );
+        const stored = response.settings[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE;
+        setTargetLanguage(stored === 'eng_Latn' ? 'hin_Deva' : stored);
       }
     });
 
     chrome.runtime.sendMessage({ type: MESSAGE_TYPES.GET_PAGE_STATUS }, (response) => {
       if (!chrome.runtime.lastError && response?.ok) {
         setEnabled(Boolean(response.enabled));
+        if (response.translation) {
+          setTranslationStatus(response.translation);
+        }
       } else {
         setEnabled(false);
       }
@@ -106,6 +116,7 @@ export default function Popup() {
             text: `Reader active (${response.readingMinutes} min · ${response.wordCount} words)`,
           });
         } else {
+          setTranslationStatus({ active: false, scope: null, targetLanguage: null });
           setPageNotice({
             tone: 'neutral',
             text: 'Original webpage restored.',
@@ -125,15 +136,62 @@ export default function Popup() {
         type: MESSAGE_TYPES.UPDATE_SETTINGS,
         payload: { [STORAGE_KEYS.TARGET_LANGUAGE]: nextLang },
       },
-      (response) => {
+      () => {
         setSaving(false);
-        if (!chrome.runtime.lastError && response?.ok && response.settings) {
-          setTargetLanguage(
-            response.settings[STORAGE_KEYS.TARGET_LANGUAGE] || DEFAULT_LANGUAGE_CODE
-          );
-        }
       }
     );
+  };
+
+  const runTranslationAction = (actionKey, messageType, payload) => {
+    setTranslationBusy(actionKey);
+    setTranslationNotice(null);
+
+    chrome.runtime.sendMessage({ type: messageType, payload }, (response) => {
+      setTranslationBusy(null);
+
+      if (chrome.runtime.lastError || !response?.ok) {
+        setTranslationNotice({
+          tone: 'error',
+          text:
+            response?.error ||
+            chrome.runtime.lastError?.message ||
+            'Translation failed.',
+        });
+        return;
+      }
+
+      if (actionKey === 'restore') {
+        setTranslationStatus({ active: false, scope: null, targetLanguage: null });
+        setTranslationNotice({
+          tone: 'neutral',
+          text: `Restored original webpage (${response.restoredCount || 0} text nodes).`,
+        });
+        return;
+      }
+
+      if (actionKey === 'selection') {
+        setTranslationNotice({
+          tone: 'ok',
+          text: response.cached
+            ? 'Selection translated (from IndexedDB cache).'
+            : 'Selection translated on page.',
+        });
+        return;
+      }
+
+      const langLabel = LANGUAGE_BY_CODE[response.targetLanguage]?.label || response.targetLanguage;
+      setTranslationStatus({
+        active: Boolean(response.active),
+        scope: response.scope,
+        targetLanguage: response.targetLanguage,
+      });
+
+      const cacheNote = response.cacheHits > 0 ? ` · ${response.cacheHits} cached` : '';
+      setTranslationNotice({
+        tone: 'ok',
+        text: `Translated ${response.translatedCount} nodes to ${langLabel}${cacheNote}.`,
+      });
+    });
   };
 
   const handleOpenSettings = () => {
@@ -147,23 +205,29 @@ export default function Popup() {
   const statusColor =
     health.status === 'online'
       ? 'bg-emerald-500'
-      : health.status === 'offline'
-        ? 'bg-rose-500'
-        : 'bg-amber-400';
+      : health.status === 'degraded'
+        ? 'bg-amber-500'
+        : health.status === 'offline'
+          ? 'bg-rose-500'
+          : 'bg-amber-400';
 
   const statusBadgeClasses =
     health.status === 'online'
       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-      : health.status === 'offline'
-        ? 'bg-rose-50 text-rose-700 border-rose-200'
-        : 'bg-amber-50 text-amber-700 border-amber-200';
+      : health.status === 'degraded'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : health.status === 'offline'
+          ? 'bg-rose-50 text-rose-700 border-rose-200'
+          : 'bg-amber-50 text-amber-700 border-amber-200';
 
-  const noticeClasses =
-    pageNotice?.tone === 'error'
+  const noticeClass = (tone) =>
+    tone === 'error'
       ? 'border-rose-200 bg-rose-50 text-rose-700'
-      : pageNotice?.tone === 'ok'
+      : tone === 'ok'
         ? 'border-teal-200 bg-teal-50 text-teal-800'
         : 'border-slate-200 bg-slate-100 text-slate-700';
+
+  const translationTargets = SUPPORTED_LANGUAGES.filter((l) => l.code !== 'eng_Latn');
 
   return (
     <main className="w-[340px] bg-slate-50 p-4 text-slate-900">
@@ -181,16 +245,18 @@ export default function Popup() {
         <button
           type="button"
           onClick={checkHealth}
-          title="Recheck local AI service status"
+          title={health.detail}
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-85 ${statusBadgeClasses}`}
         >
           <span className={`h-2 w-2 rounded-full ${statusColor}`} aria-hidden="true" />
           <span>
             {health.status === 'online'
               ? 'AI Ready'
-              : health.status === 'offline'
-                ? 'AI Offline'
-                : 'Checking'}
+              : health.status === 'degraded'
+                ? 'Model Setup'
+                : health.status === 'offline'
+                  ? 'AI Offline'
+                  : 'Checking'}
           </span>
         </button>
       </header>
@@ -226,31 +292,96 @@ export default function Popup() {
         </div>
 
         {pageNotice && (
-          <p className={`rounded-lg border px-3 py-2 text-xs ${noticeClasses}`} role="status">
+          <p className={`rounded-lg border px-3 py-2 text-xs ${noticeClass(pageNotice.tone)}`} role="status">
             {pageNotice.text}
           </p>
         )}
 
+        {/* In-page Multilingual Translation */}
         <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-xs">
-          <label
-            htmlFor="language-select"
-            className="block text-sm font-medium text-slate-900"
-          >
-            Translation language
-          </label>
+          <div className="flex items-center justify-between">
+            <label htmlFor="language-select" className="text-sm font-medium text-slate-900">
+              In-page translation
+            </label>
+            {translationStatus.active && (
+              <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-700">
+                {LANGUAGE_BY_CODE[translationStatus.targetLanguage]?.label || 'Active'}
+              </span>
+            )}
+          </div>
+
           <select
             id="language-select"
             value={targetLanguage}
             onChange={handleLanguageChange}
-            disabled={saving}
+            disabled={saving || Boolean(translationBusy)}
             className="mt-2 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 transition hover:border-slate-400 focus:border-teal-600 focus:bg-white"
           >
-            {SUPPORTED_LANGUAGES.map((lang) => (
+            {translationTargets.map((lang) => (
               <option key={lang.code} value={lang.code}>
                 {lang.label} — {lang.nativeLabel} ({lang.code})
               </option>
             ))}
           </select>
+
+          <div className="mt-2.5 grid grid-cols-1 gap-1.5">
+            <button
+              type="button"
+              disabled={Boolean(translationBusy)}
+              onClick={() =>
+                runTranslationAction('page', MESSAGE_TYPES.TRANSLATE_PAGE, { targetLanguage })
+              }
+              className="rounded-lg bg-teal-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-teal-700 disabled:opacity-60"
+            >
+              {translationBusy === 'page' ? 'Translating webpage…' : 'Translate entire webpage'}
+            </button>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={Boolean(translationBusy)}
+                onClick={() =>
+                  runTranslationAction('article', MESSAGE_TYPES.TRANSLATE_ARTICLE, { targetLanguage })
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+              >
+                {translationBusy === 'article' ? 'Translating…' : 'Main article'}
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(translationBusy)}
+                onClick={() =>
+                  runTranslationAction('selection', MESSAGE_TYPES.TRANSLATE_SELECTION, {
+                    targetLanguage,
+                  })
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+              >
+                {translationBusy === 'selection' ? 'Translating…' : 'Selected text'}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={Boolean(translationBusy) || !translationStatus.active}
+              onClick={() =>
+                runTranslationAction('restore', MESSAGE_TYPES.RESTORE_TRANSLATION, {})
+              }
+              className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {translationBusy === 'restore' ? 'Restoring…' : 'Restore original webpage'}
+            </button>
+          </div>
+
+          {translationNotice && (
+            <p
+              className={`mt-2.5 rounded-lg border px-2.5 py-2 text-[11px] leading-snug ${noticeClass(translationNotice.tone)}`}
+              role="status"
+            >
+              {translationNotice.text}
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-600 shadow-xs">

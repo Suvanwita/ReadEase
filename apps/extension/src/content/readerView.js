@@ -651,8 +651,11 @@ export function openReader(article, options = {}) {
     const selected = SUPPORTED_LANGUAGES.find((l) => l.code === nextCode);
     onLanguageChange(nextCode);
 
-    if (selected) {
-      statusBanner.textContent = `Target language set to ${selected.label} (${selected.code}). Live translation pipeline will connect in a future update.`;
+    if (nextCode === 'eng_Latn') {
+      statusBanner.classList.remove('is-visible');
+      statusBanner.textContent = '';
+    } else if (selected) {
+      statusBanner.textContent = `Translating article into ${selected.label} (${selected.nativeLabel})…`;
       statusBanner.classList.add('is-visible');
     }
   });

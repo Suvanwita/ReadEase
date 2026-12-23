@@ -23,6 +23,9 @@ importers:
       '@readease/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@readease/translation-engine':
+        specifier: workspace:*
+        version: link:../../packages/translation-engine
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -52,6 +55,12 @@ importers:
         version: 0.5.0
 
   packages/shared: {}
+
+  packages/translation-engine:
+    dependencies:
+      '@mozilla/readability':
+        specifier: ^0.5.0
+        version: 0.5.0
 
 packages:
 

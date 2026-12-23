@@ -13,6 +13,7 @@
     "test:ai": "cd services/ai-service && .venv/bin/python -m pytest",
     "test:reader": "node --test tests/content-engine.test.mjs",
     "test:adaptive": "node --test tests/adaptive-reader.test.mjs",
+    "test:translate": "node --test tests/translation-engine.test.mjs",
     "generate:icons": "node scripts/generate-icons.mjs"
   },
   "devDependencies": {

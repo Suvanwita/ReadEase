@@ -92,6 +92,78 @@ async function checkAiHealth(overrideUrl) {
   }
 }
 
+async function requestTranslation(segments, targetLanguage) {
+  const settings = await getSettings();
+  const baseUrl = (settings[STORAGE_KEYS.AI_SERVICE_URL] || DEFAULT_AI_SERVICE_URL).replace(
+    /\/+$/,
+    ''
+  );
+  const endpoint = `${baseUrl}/translate`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        segments,
+        target_language: targetLanguage,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message =
+        data?.detail?.message ||
+        (typeof data?.detail === 'string' ? data.detail : null) ||
+        `Translation service error (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        code: data?.detail?.code || 'translation_error',
+        error: message,
+      };
+    }
+
+    return {
+      ok: true,
+      translatedSegments: data?.translated_segments || [],
+      targetLanguage: data?.target_language || targetLanguage,
+      totalSentences: data?.total_sentences || 0,
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    return {
+      ok: false,
+      code: 'network_error',
+      error:
+        err?.name === 'AbortError'
+          ? 'Translation request timed out.'
+          : 'Local AI translation service is unreachable. Start FastAPI on port 8000.',
+    };
+  }
+}
+
+async function forwardToActiveTab(message) {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!activeTab?.id) {
+    return { ok: false, error: 'No active tab found.' };
+  }
+  try {
+    const response = await chrome.tabs.sendMessage(activeTab.id, message);
+    return response || { ok: false, error: 'No response from page.' };
+  } catch {
+    return {
+      ok: false,
+      error: 'Translation is unavailable on this page (try a regular webpage).',
+    };
+  }
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const existing = await chrome.storage.local.get(Object.values(STORAGE_KEYS));
   const missing = {};
@@ -197,6 +269,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         sendResponse({ ok: true, preferences: normalized });
       })
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  if (type === MESSAGE_TYPES.TRANSLATE_SEGMENTS) {
+    requestTranslation(payload?.segments || [], payload?.target_language)
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
+  if (
+    type === MESSAGE_TYPES.TRANSLATE_PAGE ||
+    type === MESSAGE_TYPES.TRANSLATE_ARTICLE ||
+    type === MESSAGE_TYPES.TRANSLATE_SELECTION ||
+    type === MESSAGE_TYPES.RESTORE_TRANSLATION ||
+    type === MESSAGE_TYPES.GET_TRANSLATION_STATUS
+  ) {
+    forwardToActiveTab({ type, payload })
+      .then((result) => sendResponse(result))
       .catch((error) => sendResponse({ ok: false, error: String(error) }));
     return true;
   }
