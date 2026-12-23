@@ -10,7 +10,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.intelligence import router as intelligence_router
 from app.api.translate import router as translate_router
+from app.models.intelligence_models import intelligence_model_manager
 from app.models.translation_model import translation_model_manager
 
 logging.basicConfig(
@@ -21,10 +23,12 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load the IndicTrans2 model once when the service starts."""
+    """Load translation and intelligence models once when the service starts."""
     app.state.translation_model = translation_model_manager
+    app.state.intelligence_model = intelligence_model_manager
     if os.getenv("READEASE_SKIP_MODEL_LOAD") != "1":
         translation_model_manager.load()
+        intelligence_model_manager.load()
     yield
 
 
@@ -49,3 +53,4 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(translate_router)
+app.include_router(intelligence_router)

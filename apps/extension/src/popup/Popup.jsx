@@ -43,6 +43,9 @@ export default function Popup() {
   });
   const [translationBusy, setTranslationBusy] = useState(null); // 'page' | 'article' | 'selection' | 'restore' | null
   const [translationNotice, setTranslationNotice] = useState(null);
+  const [simplifyLevel, setSimplifyLevel] = useState('intermediate');
+  const [understandingBusy, setUnderstandingBusy] = useState(null);
+  const [understandingNotice, setUnderstandingNotice] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const checkHealth = useCallback(() => {
@@ -192,6 +195,35 @@ export default function Popup() {
         text: `Translated ${response.translatedCount} nodes to ${langLabel}${cacheNote}.`,
       });
     });
+  };
+
+  const runUnderstanding = (task) => {
+    setUnderstandingBusy(task);
+    setUnderstandingNotice(null);
+
+    chrome.runtime.sendMessage(
+      {
+        type: MESSAGE_TYPES.RUN_UNDERSTANDING,
+        payload: { task, level: simplifyLevel },
+      },
+      (response) => {
+        setUnderstandingBusy(null);
+        if (chrome.runtime.lastError || !response?.ok) {
+          setUnderstandingNotice({
+            tone: 'error',
+            text:
+              response?.error ||
+              chrome.runtime.lastError?.message ||
+              'Unable to run understanding task.',
+          });
+          return;
+        }
+        setUnderstandingNotice({
+          tone: 'ok',
+          text: `Opened ${task} panel on page.`,
+        });
+      }
+    );
   };
 
   const handleOpenSettings = () => {
@@ -380,6 +412,77 @@ export default function Popup() {
               role="status"
             >
               {translationNotice.text}
+            </p>
+          )}
+        </div>
+
+        {/* Intelligent Content Understanding */}
+        <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-slate-900">Understanding</span>
+            <select
+              aria-label="Simplification level"
+              value={simplifyLevel}
+              onChange={(e) => setSimplifyLevel(e.target.value)}
+              disabled={Boolean(understandingBusy)}
+              className="rounded-md border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-800 focus:border-teal-600 focus:bg-white"
+            >
+              <option value="basic">Basic</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              disabled={Boolean(understandingBusy)}
+              onClick={() => runUnderstanding('simplify')}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+            >
+              {understandingBusy === 'simplify' ? 'Simplifying…' : 'Simplify text'}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(understandingBusy)}
+              onClick={() => runUnderstanding('summarize')}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+            >
+              {understandingBusy === 'summarize' ? 'Summarizing…' : 'Summary'}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(understandingBusy)}
+              onClick={() => runUnderstanding('vocabulary')}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+            >
+              {understandingBusy === 'vocabulary' ? 'Analyzing…' : 'Vocabulary'}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(understandingBusy)}
+              onClick={() => runUnderstanding('concepts')}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+            >
+              {understandingBusy === 'concepts' ? 'Extracting…' : 'Key concepts'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={Boolean(understandingBusy)}
+            onClick={() => runUnderstanding('explain')}
+            className="mt-1.5 w-full rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-60"
+          >
+            {understandingBusy === 'explain' ? 'Explaining…' : 'Explain selection'}
+          </button>
+
+          {understandingNotice && (
+            <p
+              className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${noticeClass(understandingNotice.tone)}`}
+              role="status"
+            >
+              {understandingNotice.text}
             </p>
           )}
         </div>

@@ -1,9 +1,15 @@
-# ML dependencies for local IndicTrans2 English -> Hindi/Bengali translation (CPU or CUDA)
+# ML & NLP dependencies for local IndicTrans2 translation and Intelligent Content Understanding
 -r requirements.txt
 torch>=2.2.0
 transformers>=4.44.0
 sentencepiece>=0.2.0
 sacremoses>=0.1.1
 indic-nlp-library>=0.92
+nltk>=3.9.0
+spacy>=3.7.0
 # Optional official IndicTrans2 pre/postprocessor (recommended):
 # pip install git+https://github.com/VarunGumma/IndicTransToolkit.git
+# Optional spaCy English pipeline:
+# python -m spacy download en_core_web_sm
+# Optional NLTK WordNet corpus:
+# python -c "import nltk; nltk.download('wordnet'); nltk.download('omw-1.4')"

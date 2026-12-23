@@ -148,6 +148,63 @@ async function requestTranslation(segments, targetLanguage) {
   }
 }
 
+async function requestIntelligence(task, body) {
+  const allowedTasks = new Set(['simplify', 'summarize', 'vocabulary', 'explain', 'concepts']);
+  if (!allowedTasks.has(task)) {
+    return { ok: false, error: `Unsupported understanding task: ${task}` };
+  }
+
+  const settings = await getSettings();
+  const baseUrl = (settings[STORAGE_KEYS.AI_SERVICE_URL] || DEFAULT_AI_SERVICE_URL).replace(
+    /\/+$/,
+    ''
+  );
+  const endpoint = `${baseUrl}/${task}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    const json = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message =
+        json?.detail?.message ||
+        (typeof json?.detail === 'string' ? json.detail : null) ||
+        `Understanding service error (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        code: json?.detail?.code || 'intelligence_error',
+        error: message,
+      };
+    }
+
+    return {
+      ok: true,
+      task: json?.task || task,
+      data: json?.data || {},
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    return {
+      ok: false,
+      code: 'network_error',
+      error:
+        err?.name === 'AbortError'
+          ? 'Understanding request timed out.'
+          : 'Local AI service is unreachable. Start FastAPI on port 8000.',
+    };
+  }
+}
+
 async function forwardToActiveTab(message) {
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!activeTab?.id) {
@@ -280,12 +337,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (type === MESSAGE_TYPES.INTELLIGENCE_REQUEST) {
+    requestIntelligence(payload?.task, payload?.body)
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
   if (
     type === MESSAGE_TYPES.TRANSLATE_PAGE ||
     type === MESSAGE_TYPES.TRANSLATE_ARTICLE ||
     type === MESSAGE_TYPES.TRANSLATE_SELECTION ||
     type === MESSAGE_TYPES.RESTORE_TRANSLATION ||
-    type === MESSAGE_TYPES.GET_TRANSLATION_STATUS
+    type === MESSAGE_TYPES.GET_TRANSLATION_STATUS ||
+    type === MESSAGE_TYPES.RUN_UNDERSTANDING
   ) {
     forwardToActiveTab({ type, payload })
       .then((result) => sendResponse(result))

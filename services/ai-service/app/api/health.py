@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Request
 
+from app.models.intelligence_models import intelligence_model_manager
 from app.models.translation_model import translation_model_manager
 
 router = APIRouter(tags=["health"])
@@ -22,6 +23,7 @@ SUPPORTED_PAIRS = [
 def health_check(request: Request) -> dict:
     """Return service health status, supported pairs, and model availability."""
     manager = getattr(request.app.state, "translation_model", translation_model_manager)
+    intel_manager = getattr(request.app.state, "intelligence_model", intelligence_model_manager)
     model_status = manager.status()
 
     return {
@@ -31,4 +33,5 @@ def health_check(request: Request) -> dict:
         "supported_languages": SUPPORTED_LANGUAGES,
         "supported_pairs": SUPPORTED_PAIRS,
         "model": model_status,
+        "intelligence": intel_manager.status(),
     }

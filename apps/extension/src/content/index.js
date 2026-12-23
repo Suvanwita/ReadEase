@@ -22,6 +22,7 @@ import {
   updateReaderLanguage,
 } from './readerView.js';
 import { showSelectionTooltip } from './selectionTooltip.js';
+import { showUnderstandingPanel } from './understandingPanel.js';
 
 let currentLanguage = DEFAULT_LANGUAGE_CODE;
 let currentPreferences = { ...DEFAULT_READING_PREFERENCES };
@@ -181,6 +182,63 @@ async function handleTranslateSelection(targetLanguage) {
     });
     return { ok: false, error: message };
   }
+}
+
+async function handleRunUnderstanding(payload) {
+  const { task, level = 'intermediate' } = payload || {};
+  const titles = {
+    simplify: `Simplified (${level})`,
+    summarize: 'Article Summary',
+    vocabulary: 'Vocabulary Assistant',
+    explain: 'Contextual Explanation',
+    concepts: 'Key Concepts',
+  };
+  const title = titles[task] || 'Content Understanding';
+
+  const selected = getSelectedText();
+  const articleEl = getActiveTranslationRoot('article');
+  const articleText = (articleEl?.textContent || document.body?.textContent || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let requestBody = {};
+  if (task === 'explain') {
+    if (!selected) {
+      return { ok: false, error: 'Highlight a sentence or paragraph first to explain it.' };
+    }
+    requestBody = {
+      text: selected,
+      context: articleText ? articleText.slice(0, 1200) : null,
+    };
+  } else if (task === 'simplify') {
+    const targetText = selected || articleText.slice(0, 2400);
+    if (!targetText) {
+      return { ok: false, error: 'No readable text found to simplify.' };
+    }
+    requestBody = { text: targetText, level };
+  } else {
+    const targetText = selected || articleText.slice(0, 6000);
+    if (!targetText) {
+      return { ok: false, error: 'No readable text found on this page.' };
+    }
+    requestBody = { text: targetText };
+  }
+
+  showUnderstandingPanel({ title, task, loading: true });
+
+  const response = await chrome.runtime.sendMessage({
+    type: MESSAGE_TYPES.INTELLIGENCE_REQUEST,
+    payload: { task, body: requestBody },
+  });
+
+  if (!response?.ok) {
+    const message = response?.error || 'Unable to process content understanding request.';
+    showUnderstandingPanel({ title, task, error: message });
+    return { ok: false, error: message };
+  }
+
+  showUnderstandingPanel({ title, task, data: response.data });
+  return { ok: true, task };
 }
 
 function activateReader(language) {
@@ -348,6 +406,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const restored = translator.restoreOriginal();
     sendResponse({ ok: true, ...restored, ...translator.getStatus() });
     return false;
+  }
+
+  if (type === MESSAGE_TYPES.RUN_UNDERSTANDING) {
+    handleRunUnderstanding(payload)
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
   }
 
   return false;
