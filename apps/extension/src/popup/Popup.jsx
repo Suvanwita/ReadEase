@@ -311,7 +311,7 @@ export default function Popup() {
   const translationTargets = SUPPORTED_LANGUAGES.filter((l) => l.code !== 'eng_Latn');
 
   return (
-    <main className="w-[340px] bg-slate-50 p-4 text-slate-900">
+    <main className="max-h-[600px] w-[340px] overflow-y-auto bg-slate-50 p-4 text-slate-900">
       <header className="flex items-center justify-between border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2.5">
           <LogoMark />

@@ -10,7 +10,7 @@ const PANEL_STYLES = `
     right: 16px;
     z-index: 2147483647;
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-      Roboto, sans-serif;
+      Roboto, "Noto Sans Devanagari", "Noto Sans Bengali", sans-serif;
   }
 
   *, *::before, *::after {

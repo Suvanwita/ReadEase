@@ -2,204 +2,225 @@
 
 **Adaptive, Multilingual & Intelligent Reading Accessibility Platform**
 
-Initial monorepo foundation containing:
-- A Chrome Extension (Manifest V3, React, Vite, JavaScript, Tailwind CSS)
-- A shared constants package (`@readease/shared`)
-- A local Python FastAPI AI service with a `/health` endpoint
+A local-first Chrome Extension (Manifest V3) paired with a Python FastAPI AI service that makes existing webpages easier to read, translate into Hindi and Bengali, understand, listen to, and study — without leaving the original website or using paid cloud APIs.
 
-## Project Structure
+---
+
+## 1. Project Introduction
+
+ReadEase overlays non-destructive accessibility tools directly on top of existing webpages and inside an isolated Shadow DOM Clean Reading Mode. All user preferences, reading profiles, reading history, exercise progress, and translation caches stay strictly local in the browser.
+
+## 2. Problem Statement
+
+Web content is frequently cluttered with advertisements, sidebars, dense typography, unfamiliar vocabulary, and language barriers. Readers with diverse accessibility or multilingual needs are forced to juggle separate tools or leave the webpage altogether. ReadEase unifies extraction, adaptive presentation, Indic translation, AI understanding, narration, and comprehension checks in one local workflow.
+
+## 3. Core Features
+
+- **Clean Reading Mode & Content Extraction**: Uses Mozilla Readability to extract articles while preserving headings, paragraphs, lists, links, images, code blocks, and tables. Excludes navigation, ads, sidebars, and tracking pixels. Restores the original webpage cleanly on exit.
+- **Adaptive Reading Engine**: Customize font size, font weight, accessible font families (including dyslexia-friendly mode), letter/word spacing, line height, paragraph spacing, 4 color themes (Light, Dark, Warm, High Contrast), horizontal **Reading Ruler** (pointer & touch), **Focus Mode**, and user-defined **Reading Profiles**.
+- **In-Page Multilingual Translation**: Translates the whole webpage, Readability-located main article, or selected text into **Hindi (`hin_Deva`)** or **Bengali (`ben_Beng`)** via local **IndicTrans2**, always translating from the original English snapshot so switching languages never compounds errors. Includes a debounced `MutationObserver` for dynamic content and **IndexedDB** caching.
+- **Intelligent Content Understanding**:
+  - Text simplification (`basic`, `intermediate`, `detailed`) with numeric/measurement preservation tracking.
+  - Hierarchical article summarization (DistilBART).
+  - Vocabulary assistant (difficult words, optional spaCy POS, WordNet definitions, sentence context).
+  - Contextual explanations using surrounding article text.
+  - Key concept extraction.
+- **Multimodal Reading Assistant (TTS)**: Browser-native Web Speech API (`SpeechSynthesis`) narration with play/pause/resume/stop, speed control (`0.75×`–`2×`), dynamic voice selection, sentence highlighting with auto-scroll, and reading-position resume.
+- **Comprehension Support**: Generates grounded multiple-choice and short-answer questions (FLAN-T5), evaluates answers against source sentences, displays important concepts, and saves exercise results locally per article.
+- **Local Personalization**: Persists preferences, profiles, reading positions, bounded reading history (50 entries), comprehension progress, and translation cache using `chrome.storage.local` and IndexedDB with safe recovery for missing or invalid data.
+
+## 4. Architecture
+
+```text
+Chrome Extension (MV3)
+├── Popup (React + Tailwind)          ──┐
+├── Options (Adaptive Controls)       ──┼── chrome.storage.local & IndexedDB
+├── Background Service Worker         ──┼── http://127.0.0.1:8000 (FastAPI)
+└── Content Script (Shadow DOM UI)    ──┘
+      ├── @readease/content-engine
+      ├── @readease/adaptive-reader
+      ├── @readease/translation-engine
+      ├── @readease/multimodal
+      └── @readease/personalization
+
+FastAPI AI Service (Python)
+├── GET  /health
+├── POST /translate                   (IndicTrans2, CPU/CUDA)
+├── POST /simplify, /explain          (FLAN-T5)
+├── POST /summarize                   (DistilBART)
+├── POST /vocabulary, /concepts       (NLP + optional spaCy/WordNet)
+└── POST /comprehension/generate, /evaluate
+```
+
+## 5. Technology Stack
+
+- **Extension**: Chrome Manifest V3, React 18, Vite 6, JavaScript (ESM), Tailwind CSS v4, Mozilla Readability, Web Speech API, IndexedDB, Chrome Storage API.
+- **AI Service**: Python 3.10+, FastAPI, Uvicorn, Pydantic v2, PyTorch, Hugging Face Transformers, IndicTrans2, FLAN-T5, DistilBART, spaCy, NLTK WordNet.
+- **Testing**: Vitest, axe-core, Node `node:test`, Playwright Core, Pytest.
+
+## 6. Folder Structure
 
 ```text
 readease/
 ├── apps/
 │   └── extension/
-│       ├── public/
-│       │   ├── manifest.json
-│       │   └── icons/
-│       ├── popup.html
-│       ├── options.html
-│       ├── vite.config.js
-│       ├── vite.content.config.js
+│       ├── public/                  # manifest.json & icons
+│       ├── popup.html / options.html
+│       ├── vite.config.js / vite.content.config.js
 │       └── src/
-│           ├── background/index.js
-│           ├── content/index.js
-│           ├── popup/Popup.jsx
-│           ├── options/Options.jsx
-│           ├── styles/index.css
+│           ├── background/          # MV3 service worker & API proxy
+│           ├── content/             # Reader, audio bar, tooltip, panels
+│           ├── components/          # Reusable AdaptiveControls
+│           ├── popup/               # Extension popup UI
+│           ├── options/             # Dedicated adaptive settings & history
+│           ├── styles/              # Tailwind + Indic font fallbacks
 │           └── main.jsx
 ├── packages/
-│   └── shared/
-│       └── src/
-│           ├── constants.js
-│           ├── languages.js
-│           └── index.js
+│   ├── shared/                      # Language codes, storage keys, messages
+│   ├── content-engine/              # Readability extraction & sanitizer
+│   ├── adaptive-reader/             # Themes, typography, ruler, focus mode
+│   ├── translation-engine/          # DOM translator, cache, article locator
+│   ├── multimodal/                  # SpeechSynthesis controller & segmenter
+│   └── personalization/             # Profile validation & progress IndexedDB
 ├── services/
 │   └── ai-service/
 │       ├── app/
-│       │   ├── api/health.py
+│       │   ├── api/                 # health, translate, intelligence, comprehension
+│       │   ├── models/              # Singleton model managers
+│       │   ├── pipelines/           # Preprocessing, inference, postprocessing, NLP
 │       │   └── main.py
-│       ├── tests/test_health.py
-│       └── requirements.txt
+│       ├── tests/                   # Pytest suites
+│       ├── requirements.txt         # Core FastAPI dependencies
+│       └── requirements-ml.txt      # Optional ML/NLP model dependencies
 ├── scripts/
 │   └── generate-icons.mjs
+├── tests/                           # Node, Vitest + axe-core, Playwright E2E
 ├── package.json
 ├── pnpm-workspace.yaml
+├── vitest.config.js
 └── README.md
 ```
 
-Additional module directories (`content-engine`, `adaptive-reader`, `translation-engine`, `intelligence`, `multimodal`, `personalization`, and AI service `models`/`pipelines`) will be added as their implementations begin.
-
-## Supported Languages
-
-Defined in `@readease/shared` (`packages/shared/src/languages.js`):
-
-| Language | Code |
-| --- | --- |
-| English | `eng_Latn` |
-| Hindi | `hin_Deva` |
-| Bengali | `ben_Beng` |
-
-## Prerequisites
+## 7. Prerequisites
 
 - Node.js 20+
 - pnpm 10+
 - Python 3.10+ (with `venv`)
-- Google Chrome (or any Chromium browser supporting Manifest V3)
+- Google Chrome or Chromium
 
-## Setup
-
-### 1. Install JavaScript dependencies
+## 8. Installation Instructions
 
 ```bash
+# Install all workspace JS dependencies
 pnpm install
-```
 
-### 2. Regenerate extension icons (optional)
-
-Icons are already generated in `apps/extension/public/icons/`. To regenerate them:
-
-```bash
-pnpm generate:icons
-```
-
-### 3. Set up the Python FastAPI service
-
-Core API setup:
-
-```bash
+# Set up Python virtualenv for core FastAPI service
 cd services/ai-service
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cd ../..
 ```
 
-### 4. Install IndicTrans2 ML dependencies & download the model
+## 9. Extension Setup
 
-The service uses the distilled 200M model `ai4bharat/indictrans2-en-indic-dist-200M` (CPU-compatible).
+Build the production extension bundle into `apps/extension/dist`:
+
+```bash
+pnpm build
+```
+
+For watch mode while editing UI/background code:
+
+```bash
+pnpm dev
+```
+
+*(Run `pnpm build` after modifying content scripts so `dist/content.js` is rebuilt as an IIFE.)*
+
+## 10. AI Service Setup
+
+Start the FastAPI service from the repository root:
+
+```bash
+pnpm dev:ai
+```
+
+Verify health and model availability:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+## 11. Model Download Instructions
+
+To enable live neural translation, simplification, summarization, explanations, question generation, and WordNet definitions:
 
 ```bash
 cd services/ai-service
 source .venv/bin/activate
 pip install -r requirements-ml.txt
 
-# Optional (recommended for IndicTrans2's official IndicProcessor):
+# Optional recommended pre/postprocessor for IndicTrans2
 pip install git+https://github.com/VarunGumma/IndicTransToolkit.git
+
+# Optional NLTK WordNet corpus and spaCy English model
+python -c "import nltk; nltk.download('wordnet'); nltk.download('omw-1.4')"
+python -m spacy download en_core_web_sm
 ```
 
-Because `ai4bharat/indictrans2-en-indic-dist-200M` is a gated Hugging Face repository:
+For **IndicTrans2** (`ai4bharat/indictrans2-en-indic-dist-200M`, gated Hugging Face repo):
 
-1. Accept the model license at https://huggingface.co/ai4bharat/indictrans2-en-indic-dist-200M
-2. Authenticate locally with your Hugging Face token:
+1. Accept the license at https://huggingface.co/ai4bharat/indictrans2-en-indic-dist-200M
+2. Authenticate locally:
    ```bash
    hf auth login
    ```
    *(Or pass `HF_TOKEN=hf_...` when starting the service.)*
-3. Pre-download the model weights into the local Hugging Face cache (optional; the service also downloads on first startup):
+3. Download weights:
    ```bash
    hf download ai4bharat/indictrans2-en-indic-dist-200M
    ```
-4. To use a local folder path instead, set `READEASE_MODEL_PATH=/path/to/indictrans2-en-indic-dist-200M`.
 
-## Running Locally
+Environment overrides supported:
+- `READEASE_MODEL_NAME` / `READEASE_MODEL_PATH` (translation)
+- `READEASE_SIMPLIFY_MODEL` (default: `google/flan-t5-small`)
+- `READEASE_SUMMARIZE_MODEL` (default: `sshleifer/distilbart-cnn-12-6`)
 
-### Start the FastAPI AI service
+## 12. How to Run Locally
 
-From the repository root:
+| Task | Command |
+| --- | --- |
+| Install JS dependencies | `pnpm install` |
+| Start extension watch build | `pnpm dev` |
+| Build Chrome extension | `pnpm build` |
+| Start FastAPI AI service | `pnpm dev:ai` |
+| Run all frontend & integration tests | `pnpm test:frontend` |
+| Run backend Pytest suite | `pnpm test:ai` |
+| Run all automated tests | `pnpm test` |
+| Regenerate extension icons | `pnpm generate:icons` |
 
-```bash
-pnpm dev:ai
-```
+## 13. How to Load the Extension in Chrome
 
-Or directly inside `services/ai-service`:
+1. Run `pnpm build`.
+2. Open `chrome://extensions/`.
+3. Enable **Developer mode**.
+4. Click **Load unpacked** and select `apps/extension/dist`.
+5. Click the **ReadEase** toolbar icon to open the popup.
 
-```bash
-source .venv/bin/activate
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
+## 14. How to Test Each Major Feature
 
-Verify the health endpoint (reports service status and model availability):
+1. **Clean Reading Mode**: Open any news/docs/blog article → open ReadEase popup → toggle **Reading assistance** ON → verify clutter is removed and links/images stay intact → click **Exit reader mode** (or press `Escape`) to restore the original webpage.
+2. **Adaptive Reading & Profiles**: Click **Open reading settings** → adjust font size, weight, spacing, theme, Reading Ruler, Focus Mode → create/edit/select a custom profile → verify changes appear in the live preview and on open tabs, and persist across restarts.
+3. **In-Page Translation**: Ensure FastAPI is running with IndicTrans2 weights loaded → select Hindi (`hin_Deva`) or Bengali (`ben_Beng`) → click **Translate entire webpage**, **Main article**, or **Selected text** → switch languages → click **Restore original webpage**.
+4. **Understanding**: Open **Understanding** in the popup → choose `Basic`, `Intermediate`, or `Detailed` → click **Simplify text**, **Summary**, **Vocabulary**, **Key concepts**, or **Explain selection**.
+5. **Audio Narration (TTS)**: Inside Reader Mode, use the audio bar to click **Play / Pause / Resume / Stop**, adjust **Speed**, pick a **Voice**, and follow sentence highlighting.
+6. **Comprehension**: Click **Generate questions** in the popup → answer MCQ and short-answer items → submit to view grounded explanations → close and reopen via **Revisit saved results**.
 
-```bash
-curl http://127.0.0.1:8000/health
-```
+## 15. Known Limitations
 
-Translate English text to Hindi (`hin_Deva`):
-
-```bash
-curl -X POST http://127.0.0.1:8000/translate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Reading accessibility helps everyone learn faster.\n\nReadEase adapts webpages to match your comfort.",
-    "target_language": "hin_Deva"
-  }'
-```
-
-Translate an array of segments to Bengali (`ben_Beng`):
-
-```bash
-curl -X POST http://127.0.0.1:8000/translate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "segments": [
-      "Welcome to ReadEase.",
-      "Clear typography improves comprehension."
-    ],
-    "target_language": "ben_Beng"
-  }'
-```
-
-> **Note:** When ML dependencies or gated Hugging Face weights are not available locally, `GET /health` reports `model.model_loaded: false` with a clear `model_error`, and `POST /translate` returns HTTP `503` (`model_unavailable`) rather than any fake or hardcoded translation.
-
-### Build the Chrome extension
-
-From the repository root:
-
-```bash
-pnpm build
-```
-
-For watch mode during development:
-
-```bash
-pnpm dev
-```
-
-*(Note: watch mode rebuilds `popup.html`, `options.html`, and `background.js`; run `pnpm build` after editing `src/content/index.js` so `dist/content.js` is rebuilt as an IIFE.)*
-
-### Load into Chrome
-
-1. Open `chrome://extensions/` in Chrome.
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked**.
-4. Select the `apps/extension/dist` directory.
-5. Click the **ReadEase** extension icon in the toolbar to open the popup.
-6. Confirm the status badge shows **AI Ready** while the FastAPI service is running.
-7. Click **Open reading settings** to configure the default language or local AI service URL.
-
-## Testing
-
-Run the FastAPI service tests:
-
-```bash
-pnpm test:ai
-```
+- **ML model weights are not bundled in the repository**: Without installing `services/ai-service/requirements-ml.txt` and authenticating to the gated `ai4bharat/indictrans2-en-indic-dist-200M` repo, ML-backed endpoints (`/translate`, `/simplify`, `/summarize`, `/explain`, `/comprehension/generate`) intentionally return HTTP `503` (`model_unavailable`) instead of fake or hardcoded outputs.
+- **CPU inference latency**: Running IndicTrans2, FLAN-T5, and DistilBART on CPU is suitable for local demos but slower than GPU inference.
+- **Browser speech voices**: Hindi and Bengali narration depends on voices installed in Chrome or the host operating system.
+- **Restricted browser pages**: Chrome extensions cannot inject content scripts into `chrome://` pages or the Chrome Web Store.
+- **Playwright E2E**: Newer branded Google Chrome builds disable `--load-extension`; run `pnpm test:e2e` with Playwright Chromium (`npx playwright install chromium`) or Chrome for Testing.
