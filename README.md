@@ -217,7 +217,13 @@ Environment overrides supported:
 5. **Audio Narration (TTS)**: Inside Reader Mode, use the audio bar to click **Play / Pause / Resume / Stop**, adjust **Speed**, pick a **Voice**, and follow sentence highlighting.
 6. **Comprehension**: Click **Generate questions** in the popup → answer MCQ and short-answer items → submit to view grounded explanations → close and reopen via **Revisit saved results**.
 
-## 15. Known Limitations
+## 15. Screenshots
+
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/90616290-07da-41e9-9e1a-18a5268adce2" />
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/cd72e8fa-ee67-4c74-9133-c4eb3d0f913d" />
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/60c929eb-0b52-4d0f-bf20-57872b5f3a69" />
+
+## 16. Known Limitations
 
 - **ML model weights are not bundled in the repository**: Without installing `services/ai-service/requirements-ml.txt` and authenticating to the gated `ai4bharat/indictrans2-en-indic-dist-200M` repo, ML-backed endpoints (`/translate`, `/simplify`, `/summarize`, `/explain`, `/comprehension/generate`) intentionally return HTTP `503` (`model_unavailable`) instead of fake or hardcoded outputs.
 - **CPU inference latency**: Running IndicTrans2, FLAN-T5, and DistilBART on CPU is suitable for local demos but slower than GPU inference.
