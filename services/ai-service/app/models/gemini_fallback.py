@@ -12,7 +12,7 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GEMINI_TIMEOUT_SECONDS = 30.0
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 

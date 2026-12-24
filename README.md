@@ -230,3 +230,9 @@ Environment overrides supported:
 - **Browser speech voices**: Hindi and Bengali narration depends on voices installed in Chrome or the host operating system.
 - **Restricted browser pages**: Chrome extensions cannot inject content scripts into `chrome://` pages or the Chrome Web Store.
 - **Playwright E2E**: Newer branded Google Chrome builds disable `--load-extension`; run `pnpm test:e2e` with Playwright Chromium (`npx playwright install chromium`) or Chrome for Testing.
+
+## 16. AI Disclosure
+
+AI coding assistants were used during the development of ReadEase to help with boilerplate code, debugging, refactoring, testing, and documentation. All architecture decisions, feature integration, and final reviews were done by the project author(s).
+
+*(ReadEase also optionally uses AI/ML models at runtime for translation, simplification, summarization, explanations, and comprehension questions; core accessibility features work without AI.)*
