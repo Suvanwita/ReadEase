@@ -6,6 +6,11 @@ import logging
 import os
 from typing import Any
 
+from app.models.gemini_fallback import (
+    GeminiUnavailableError,
+    gemini_fallback_client,
+)
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_SIMPLIFY_MODEL = "google/flan-t5-small"
@@ -165,6 +170,22 @@ class IntelligenceModelManager:
     ) -> str:
         """Run FLAN-T5 generation for simplification or contextual explanation."""
         if not self.simplify_loaded or self._simplify_model is None or self._simplify_tokenizer is None:
+            if gemini_fallback_client.is_available():
+                logger.info(
+                    "Local simplification model unavailable; falling back to Gemini (%s).",
+                    gemini_fallback_client.model,
+                )
+                try:
+                    return gemini_fallback_client.generate_text(
+                        prompt,
+                        max_output_tokens=max(256, max_new_tokens * 2),
+                    )
+                except GeminiUnavailableError as exc:
+                    raise IntelligenceUnavailableError(
+                        f"{self.simplify_error or 'Local simplification model is not loaded.'} "
+                        f"Gemini fallback also failed: {exc}"
+                    ) from exc
+
             raise IntelligenceUnavailableError(
                 self.simplify_error
                 or f"Simplification model '{self.simplify_model_name}' is not loaded."
@@ -197,6 +218,23 @@ class IntelligenceModelManager:
     ) -> str:
         """Run DistilBART summarization on a single chunk of text."""
         if not self.summarize_loaded or self._summarize_model is None or self._summarize_tokenizer is None:
+            if gemini_fallback_client.is_available():
+                logger.info(
+                    "Local summarization model unavailable; falling back to Gemini (%s).",
+                    gemini_fallback_client.model,
+                )
+                try:
+                    return gemini_fallback_client.summarize_chunk(
+                        text,
+                        max_length=max_length,
+                        min_length=min_length,
+                    )
+                except GeminiUnavailableError as exc:
+                    raise IntelligenceUnavailableError(
+                        f"{self.summarize_error or 'Local summarization model is not loaded.'} "
+                        f"Gemini fallback also failed: {exc}"
+                    ) from exc
+
             raise IntelligenceUnavailableError(
                 self.summarize_error
                 or f"Summarization model '{self.summarize_model_name}' is not loaded."

@@ -13,8 +13,11 @@ from app.api.comprehension import router as comprehension_router
 from app.api.health import router as health_router
 from app.api.intelligence import router as intelligence_router
 from app.api.translate import router as translate_router
+from app.models.gemini_fallback import gemini_fallback_client, load_dotenv_file
 from app.models.intelligence_models import intelligence_model_manager
 from app.models.translation_model import translation_model_manager
+
+load_dotenv_file()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +30,7 @@ async def lifespan(app: FastAPI):
     """Load translation and intelligence models once when the service starts."""
     app.state.translation_model = translation_model_manager
     app.state.intelligence_model = intelligence_model_manager
+    app.state.gemini_fallback = gemini_fallback_client
     if os.getenv("READEASE_SKIP_MODEL_LOAD") != "1":
         translation_model_manager.load()
         intelligence_model_manager.load()

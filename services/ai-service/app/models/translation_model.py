@@ -6,6 +6,10 @@ import logging
 import os
 from typing import Any
 
+from app.models.gemini_fallback import (
+    GeminiUnavailableError,
+    gemini_fallback_client,
+)
 from app.pipelines.preprocessing import SOURCE_LANGUAGE, format_indictrans2_inputs
 
 logger = logging.getLogger(__name__)
@@ -123,14 +127,32 @@ class TranslationModelManager:
         num_beams: int = 4,
     ) -> list[str]:
         """Translate a batch of English sentences into the target Indic language."""
+        if not sentences:
+            return []
+
         if not self.is_loaded or self.model is None or self.tokenizer is None:
+            if gemini_fallback_client.is_available():
+                logger.info(
+                    "Local IndicTrans2 model unavailable; falling back to Gemini (%s) for %d sentence(s).",
+                    gemini_fallback_client.model,
+                    len(sentences),
+                )
+                try:
+                    return gemini_fallback_client.translate_batch(
+                        sentences,
+                        target_language=target_language,
+                        source_language=source_language,
+                    )
+                except GeminiUnavailableError as exc:
+                    raise ModelUnavailableError(
+                        f"{self.error or 'Local translation model is not loaded.'} "
+                        f"Gemini fallback also failed: {exc}"
+                    ) from exc
+
             raise ModelUnavailableError(
                 self.error
                 or f"Translation model '{self.model_name}' is not loaded. Restart the service after installing and downloading the model."
             )
-
-        if not sentences:
-            return []
 
         import torch
 

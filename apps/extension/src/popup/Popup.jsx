@@ -107,9 +107,14 @@ export default function Popup() {
         return;
       }
       const modelLoaded = Boolean(response.data?.model?.model_loaded);
+      const geminiReady = Boolean(response.data?.gemini_fallback?.available);
       setHealth({
-        status: modelLoaded ? 'online' : 'degraded',
-        detail: modelLoaded ? 'IndicTrans2 ready' : 'Service up (model not loaded)',
+        status: modelLoaded || geminiReady ? 'online' : 'degraded',
+        detail: modelLoaded
+          ? 'IndicTrans2 ready'
+          : geminiReady
+            ? 'Gemini fallback ready'
+            : 'Service up (model not loaded)',
       });
     });
   }, []);
